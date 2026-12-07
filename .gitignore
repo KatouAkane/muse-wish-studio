@@ -1,0 +1,27 @@
+# Isolated virtual environments & Phase 2 downloaded weights (~19.5 GB)
+.venv/
+.venv-gpu/
+.phase2_models/
+
+# Runtime cross-process lock & transaction state
+.musewish-control/
+projects/.create_*
+projects/.deleted_*
+
+# Heavy rendered PCM audio & ZIP bundles inside workspace projects (keep project.json / MIDI / HTML sheets tracked)
+projects/*/audio/
+projects/*/game_layers/
+projects/*/uploads/
+projects/*/export/stems/
+projects/*/export/*.wav
+projects/*/export/*.zip
+
+# Python bytecode & temporary staging files
+__pycache__/
+*.py[cod]
+*$py.class
+*.part
+
+# OS metadata
+.DS_Store
+Thumbs.db

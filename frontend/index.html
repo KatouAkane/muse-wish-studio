@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>音愿工坊 · MuseWish Studio — Obsidian Aurora Web DAW</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect x='1.5' y='1.5' width='25' height='25' rx='7' fill='%230B101D' stroke='%232EE6D6' stroke-width='2'/%3E%3Cpath d='M7 18V11.5L11.5 14.5L14 9L16.5 14.5L21 11.5V18' stroke='%237C6CFF' stroke-width='2.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="daw-body">
+  <!-- Subtle Obsidian Aurora Ambient Backdrop -->
+  <div class="aurora-ambient" aria-hidden="true"></div>
+  <div id="top-busy-bar" class="top-busy-bar" hidden></div>
+
+  <div class="daw-shell" id="daw-shell">
+    <!-- =================================================================
+         TOP BAR: Brand, Project Switcher, Tempo/Key, Transport, FFT, 3-Core, Loop, Plus Bridge, Export, Lang
+         ================================================================= -->
+    <header class="daw-topbar" role="banner">
+      <div class="topbar-group topbar-brand">
+        <div class="brand-crest" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
+            <defs>
+              <linearGradient id="mwAura" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#2EE6D6"/>
+                <stop offset="55%" stop-color="#7C6CFF"/>
+                <stop offset="100%" stop-color="#FF5D8F"/>
+              </linearGradient>
+            </defs>
+            <rect x="1.5" y="1.5" width="25" height="25" rx="7" stroke="url(#mwAura)" stroke-width="1.6" fill="#0B101D"/>
+            <path d="M7 18V11.5L11.5 14.5L14 9L16.5 14.5L21 11.5V18" stroke="url(#mwAura)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="14" cy="20.5" r="1.4" fill="#2EE6D6"/>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <span class="brand-title" data-i18n="brandTitle">音愿工坊</span>
+          <span class="brand-sub">MuseWish · MIT</span>
+        </div>
+      </div>
+
+      <!-- Project Switcher -->
+      <div class="topbar-group topbar-project">
+        <select id="project-select" class="daw-select project-select" aria-label="Project selector"></select>
+        <button id="btn-delete-project" class="icon-btn danger-ghost" type="button" data-i18n-title="deleteProjectTitle" title="删除当前工程">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Global BPM / Key / Scale -->
+      <div class="topbar-group topbar-musical">
+        <label class="metric-chip" title="BPM">
+          <span class="metric-label">BPM</span>
+          <input id="global-bpm" class="metric-input tabular" type="number" min="48" max="220" value="108">
+        </label>
+        <label class="metric-chip" title="Key Root">
+          <span class="metric-label" data-i18n="keyLabel">调号</span>
+          <select id="global-key" class="metric-select">
+            <option value="C">C</option>
+            <option value="C#">C#</option>
+            <option value="D">D</option>
+            <option value="Eb">Eb</option>
+            <option value="E">E</option>
+            <option value="F" selected>F</option>
+            <option value="F#">F#</option>
+            <option value="G">G</option>
+            <option value="Ab">Ab</option>
+            <option value="A">A</option>
+            <option value="Bb">Bb</option>
+            <option value="B">B</option>
+          </select>
+        </label>
+        <label class="metric-chip" title="Scale Mode">
+          <select id="global-scale" class="metric-select scale-select">
+            <option value="major">Major</option>
+            <option value="minor">Minor</option>
+            <option value="dorian">Dorian</option>
+            <option value="pentatonic_major">Penta Maj</option>
+            <option value="pentatonic_minor">Penta Min</option>
+          </select>
+        </label>
+      </div>
+
+      <!-- Transport & Timecode -->
+      <div class="topbar-group topbar-transport">
+        <button id="btn-play" class="transport-btn play-btn" type="button" data-i18n-title="playTitle" title="播放 / 暂停 (Space)">
+          <svg id="icon-play" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>
+          <svg id="icon-pause" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" hidden><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg>
+        </button>
+        <button id="btn-stop" class="transport-btn" type="button" data-i18n-title="stopTitle" title="停止">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+        </button>
+        <button id="btn-loop" class="transport-btn active" type="button" data-i18n-title="loopTitle" title="循环走带">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+          </svg>
+        </button>
+        <button id="btn-play-source" class="source-pill" type="button" title="Toggle WebAudio Live vs Rendered WAV">
+          <span class="dot-live"></span>
+          <span id="play-source-label">WebAudio</span>
+        </button>
+        <div class="timecode-box tabular" id="transport-timecode">01:1:1</div>
+      </div>
+
+      <!-- Real-Time Canvas FFT Spectrum Analyzer -->
+      <div class="topbar-group topbar-fft" title="Real-Time FFT Spectrum">
+        <canvas id="fft-canvas" width="168" height="36"></canvas>
+      </div>
+
+      <!-- Right Action Controls -->
+      <div class="topbar-group topbar-actions">
+        <button id="btn-save-status" class="capsule-btn save-status-capsule" type="button" hidden aria-live="polite">
+          <span class="status-led warn" id="save-status-led"></span>
+          <span id="save-status-text">未保存修改</span>
+        </button>
+
+        <button id="btn-engine-capsule" class="capsule-btn engine-capsule" type="button">
+          <span class="status-led ok" id="engine-led"></span>
+          <span id="engine-capsule-text">Core 1 · 白盒</span>
+        </button>
+
+        <button id="btn-game-loop" class="capsule-btn toggle-capsule" type="button" data-i18n-title="gameLoopTitle" title="游戏无缝过零点循环 + 动态三层">
+          <span class="cap-icon">∞</span>
+          <span data-i18n="gameLoopBtn">游戏循环</span>
+        </button>
+
+        <button id="btn-plus-bridge" class="capsule-btn plus-capsule" type="button">
+          <span>🤝</span>
+          <span data-i18n="plusBridgeBtn">Plus 协同桥</span>
+        </button>
+
+        <button id="btn-export-bundle" class="capsule-btn primary-capsule" type="button">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span data-i18n="exportBtn">全格式导出</span>
+        </button>
+
+        <div class="lang-switch" role="group" aria-label="UI Language">
+          <button type="button" class="lang-btn active" data-lang="zh">中</button>
+          <button type="button" class="lang-btn" data-lang="ja">日</button>
+          <button type="button" class="lang-btn" data-lang="en">EN</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Hidden HTMLAudio element routed through WebAudio Analyser for Rendered WAV Playback -->
+    <audio id="rendered-audio" preload="none" crossorigin="anonymous"></audio>
+
+    <!-- =================================================================
+         MIDDLE WORKBENCH: Left Dock + Center 4-Tab Workspace
+         ================================================================= -->
+    <div class="daw-main">
+      <!-- LEFT DOCK -->
+      <aside class="left-dock" aria-label="Wish & Alchemy Dock">
+        <!-- 1. Natural Language Wish Composer -->
+        <section class="dock-card wish-card">
+          <div class="card-head">
+            <h2 class="card-title"><span class="accent-dot cyan"></span><span data-i18n="wishBoxTitle">自然语言许愿台</span></h2>
+            <span class="mini-badge" id="sandbox-indicator" hidden data-i18n="sandboxBadge">即点试听</span>
+          </div>
+          <textarea
+            id="wish-input"
+            class="wish-textarea"
+            rows="3"
+            data-i18n-placeholder="wishPlaceholder"
+            placeholder="描述画面、情绪或配器：例如「夏夜末班电车昭和 City Pop，便利店冰块撞响杯沿，微甜海风」"
+          ></textarea>
+
+          <div class="quick-chips" id="wish-quick-chips">
+            <button type="button" class="chip-btn" data-pack="citypop_1984" data-lang="zh" data-wish="夏夜末班电车昭和 City Pop，便利店冰块撞响塑料杯沿">海风 City Pop</button>
+            <button type="button" class="chip-btn" data-pack="oriental_pentatonic_rnb" data-lang="zh" data-wish="烟雨江南竹影茶烟的东方五声 R&B，松弛律动留白">五声 R&B</button>
+            <button type="button" class="chip-btn" data-pack="jrock_shinkai_sprint" data-lang="ja" data-wish="放課後の屋上へ走る夏空疾走 J-Rock、ぬるいサイダー">夏空 J-Rock</button>
+            <button type="button" class="chip-btn" data-pack="fantasy_game_suite" data-lang="en" data-wish="Ancient sunlit ruin exploration RPG dynamic soundtrack, seamless game loop">RPG 循环</button>
+          </div>
+
+          <div class="form-grid-2">
+            <label class="field-box">
+              <span class="field-label" data-i18n="genrePackLabel">曲风资产包</span>
+              <select id="wish-pack" class="daw-select">
+                <option value="">✨ 自动匹配 (Auto)</option>
+              </select>
+            </label>
+            <label class="field-box">
+              <span class="field-label" data-i18n="songLangLabel">歌曲语种</span>
+              <select id="wish-lang" class="daw-select">
+                <option value="zh">中文 (zh)</option>
+                <option value="ja">日本語 (ja)</option>
+                <option value="en">English (en)</option>
+                <option value="zh_en">中英混唱 (zh_en)</option>
+                <option value="ja_en">日英混唱 (ja_en)</option>
+              </select>
+            </label>
+            <label class="field-box">
+              <span class="field-label" data-i18n="vocalLabel">人声声线</span>
+              <select id="wish-vocal" class="daw-select">
+                <option value="female" data-i18n="vocalFemale">女声 (Female)</option>
+                <option value="male" data-i18n="vocalMale">男声 (Male)</option>
+                <option value="instrumental" data-i18n="vocalInst">纯器乐 (Instrumental)</option>
+              </select>
+            </label>
+            <label class="field-box">
+              <span class="field-label" data-i18n="ambienceLabel">环境底噪</span>
+              <select id="wish-ambience" class="daw-select">
+                <option value="vinyl_breeze">Vinyl Breeze</option>
+                <option value="night_rain">Night Rain</option>
+                <option value="ocean_wave">Ocean Wave</option>
+                <option value="none">Clean Studio</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="wish-footer-row">
+            <label class="inline-check">
+              <input type="checkbox" id="wish-auto-render">
+              <span data-i18n="autoRenderLabel">同时渲染 WAV+质检</span>
+            </label>
+            <button id="btn-submit-wish" class="cta-btn" type="button">
+              <span class="cta-spark">✦</span>
+              <span data-i18n="generateWishBtn">许愿成曲 A/B/C</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 2. XY Mood Touchpad -->
+        <section class="dock-card xy-card">
+          <div class="card-head">
+            <h2 class="card-title"><span class="accent-dot indigo"></span><span data-i18n="xyMoodTitle">XY 情绪触控板</span></h2>
+            <span class="mono-readout tabular" id="xy-readout">X 0.62 · Y 0.58</span>
+          </div>
+          <div class="xy-pad-wrap">
+            <canvas id="xy-pad-canvas" width="296" height="148"></canvas>
+          </div>
+        </section>
+
+        <!-- 3. A/B/C Blind-Box Variant Comparison Cards -->
+        <section class="dock-card variants-card">
+          <div class="card-head">
+            <h2 class="card-title"><span class="accent-dot amber"></span><span data-i18n="variantsTitle">A / B / C 盲盒变体对比</span></h2>
+            <span class="mini-hint" id="active-variant-badge">Active: A</span>
+          </div>
+          <div class="variant-grid" id="variant-cards"></div>
+        </section>
+
+        <!-- 4. Style DNA Learning Dropzone & Pull-Sheet Report -->
+        <section class="dock-card style-card">
+          <div class="card-head">
+            <h2 class="card-title"><span class="accent-dot emerald"></span><span data-i18n="styleDnaTitle">🧬 曲风学习 & 编曲拉片</span></h2>
+          </div>
+          <div class="style-persona-row">
+            <select id="persona-select" class="daw-select">
+              <option value="">— 不绑定风格人格 —</option>
+            </select>
+            <input id="persona-name-input" class="daw-input persona-input" type="text" data-i18n-placeholder="personaNamePlaceholder" placeholder="人格命名(可选)">
+          </div>
+          <div id="style-dropzone" class="dropzone" tabindex="0" role="button">
+            <input id="style-file-input" type="file" accept=".wav,.mid,.midi,.flac,.ogg,.aif,.aiff" multiple hidden>
+            <div class="dropzone-icon">🧬</div>
+            <div class="dropzone-text" data-i18n="styleDropHint">拖入或点击上传 .wav / .mid 参考轨（支持多轨融合）</div>
+          </div>
+          <div id="style-pullsheet" class="pullsheet-box" hidden></div>
+        </section>
+
+        <!-- 5. Microphone Hum-to-Song -->
+        <section class="dock-card hum-card">
+          <div class="card-head">
+            <h2 class="card-title"><span class="accent-dot rose"></span><span data-i18n="humTitle">🎙️ 麦克风录哼唱成曲</span></h2>
+            <span class="mini-hint tabular" id="hum-status-text" data-i18n="humReady">就绪</span>
+          </div>
+          <div class="hum-controls">
+            <button id="btn-hum-record" class="hum-rec-btn" type="button">
+              <span class="rec-dot"></span>
+              <span id="hum-rec-label" data-i18n="humRecStart">开始哼唱录音</span>
+            </button>
+            <label class="hum-upload-btn" for="hum-file-input" data-i18n="humUploadWav">上传 WAV</label>
+            <input id="hum-file-input" type="file" accept=".wav,audio/wav" hidden>
+          </div>
+          <div class="hum-meter-track">
+            <div class="hum-meter-fill" id="hum-meter-fill"></div>
+          </div>
+          <div id="hum-motif-card" class="motif-result" hidden></div>
+        </section>
+      </aside>
+
+      <!-- CENTER 4-TAB WORKSPACE -->
+      <main class="center-stage" role="main">
+        <!-- Tab Bar & Active Section Context Strip -->
+        <div class="stage-header">
+          <nav class="tab-bar" role="tablist" aria-label="Workspace Views">
+            <button class="tab-btn active" role="tab" aria-selected="true" data-tab="structure" id="tab-btn-structure">
+              <span class="tab-num">01</span>
+              <span data-i18n="tabStructure">曲式与和弦积木</span>
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-tab="lyrics" id="tab-btn-lyrics">
+              <span class="tab-num">02</span>
+              <span data-i18n="tabLyrics">三语词曲咬合室</span>
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-tab="pianoroll" id="tab-btn-pianoroll">
+              <span class="tab-num">03</span>
+              <span data-i18n="tabPianoRoll">钢琴卷帘 · 简谱 · 鼓机</span>
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-tab="preview" id="tab-btn-preview">
+              <span class="tab-num">04</span>
+              <span data-i18n="tabPreview">简谱与黑胶歌词卡</span>
+            </button>
+          </nav>
+
+          <div class="stage-meta">
+            <span class="song-title-pill" id="stage-song-title">昭和海风 · 即点试听蓝图</span>
+            <span class="song-stat-pill tabular" id="stage-song-stats">16 Bars · 0:35</span>
+          </div>
+        </div>
+
+        <!-- TAB 1: Structure & Interactive Chord Blocks -->
+        <section class="tab-panel active" id="panel-structure" data-panel="structure">
+          <div class="structure-toolbar">
+            <div class="toolbar-left">
+              <span class="toolbar-tip" data-i18n="chordClickTip">点击任意和弦积木毫秒级琶音试听 · 可锁定段落保护或发起局部再许愿</span>
+            </div>
+            <div class="energy-arc-wrap" id="energy-arc-wrap" title="Section Energy Curve"></div>
+          </div>
+          <div class="sections-grid" id="sections-grid"></div>
+        </section>
+
+        <!-- TAB 2: Trilingual Prosody & Lyric Studio -->
+        <section class="tab-panel" id="panel-lyrics" data-panel="lyrics">
+          <div class="sub-toolbar">
+            <div class="section-pills" id="lyrics-section-pills"></div>
+            <div class="toolbar-actions">
+              <span class="lint-badge" id="lyric-lint-badge">Linter: 100</span>
+              <button id="btn-prosody-audit" class="btn-subtle" type="button" data-i18n="prosodyAuditBtn">🔍 仅体检</button>
+              <button id="btn-prosody-fix" class="btn-aurora" type="button" data-i18n="prosodyFixBtn">🩹 一键修倒字 / 对齐咬合</button>
+            </div>
+          </div>
+
+          <div class="lyrics-workspace-grid">
+            <div class="prosody-token-panel">
+              <div class="subpanel-head">
+                <span data-i18n="prosodyTokensTitle">逐字四声 / 日语 Mora / 英语重音咬合轨（点击音节实时试听音高）</span>
+                <span class="mono-readout tabular" id="prosody-score-readout">Score: —</span>
+              </div>
+              <div id="prosody-tokens-ribbon" class="tokens-ribbon"></div>
+              <div id="lyric-lint-issues" class="lint-issues-box" hidden></div>
+            </div>
+
+            <div class="lyrics-editor-panel">
+              <div class="subpanel-head">
+                <span data-i18n="lyricLinesTitle">分句编辑与单句精修重写</span>
+                <button id="btn-save-lyrics" class="btn-subtle btn-xs" type="button" data-i18n="applyLyricsBtn">同步歌词并重评</button>
+              </div>
+              <div id="lyrics-lines-list" class="lyrics-lines-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: Draggable Canvas Piano Roll + MusePattern DSL + 16-Step Drum Matrix -->
+        <section class="tab-panel" id="panel-pianoroll" data-panel="pianoroll">
+          <div class="sub-toolbar">
+            <div class="section-pills" id="roll-section-pills"></div>
+            <div class="toolbar-actions">
+              <div class="layer-switch" id="roll-layer-switch">
+                <button type="button" class="layer-btn active" data-layer="melody_notes" data-i18n="layerMelody">主旋律</button>
+                <button type="button" class="layer-btn" data-layer="bass_notes" data-i18n="layerBass">低音 Bass</button>
+                <button type="button" class="layer-btn" data-layer="arp_notes" data-i18n="layerArp">琶音 Arp</button>
+              </div>
+              <button id="btn-play-section" class="btn-subtle" type="button" data-i18n="playSectionBtn">▶ 试听本段</button>
+            </div>
+          </div>
+
+          <!-- Canvas Piano Roll -->
+          <div class="piano-roll-shell">
+            <div class="roll-hint-bar">
+              <span data-i18n="pianoRollHint">左键空白处添音 · 拖拽移动音高/拍位 · 拖右缘调时值 · 右键/双击删音 · 点击左侧琴键试音</span>
+              <span class="mono-readout tabular" id="roll-hover-note">—</span>
+            </div>
+            <div class="piano-roll-canvas-wrap" id="piano-roll-wrap">
+              <canvas id="piano-roll-canvas" width="960" height="270"></canvas>
+            </div>
+          </div>
+
+          <!-- Lower Split: MusePattern DSL Sync + 16-Step Drum Machine -->
+          <div class="roll-lower-split">
+            <div class="dsl-panel">
+              <div class="subpanel-head">
+                <span data-i18n="musePatternTitle">MusePattern 简谱微语法双向同步</span>
+                <div class="btn-row-tight">
+                  <button id="btn-dsl-to-notes" class="btn-aurora btn-xs" type="button" data-i18n="dslToNotesBtn">简谱 → 卷帘</button>
+                  <button id="btn-notes-to-dsl" class="btn-subtle btn-xs" type="button" data-i18n="notesToDslBtn">卷帘 → 简谱</button>
+                </div>
+              </div>
+              <textarea id="musepattern-input" class="dsl-textarea mono" rows="3" spellcheck="false" placeholder="1 2 3 5_ 6_ | 5 - 3 2 | 1 3 5 6_ 5_ | 3 - 0 -"></textarea>
+              <div class="dsl-cheat" data-i18n="dslCheat">语法：1-7 音级 · #/b 升降 · +/- 八度 · _ 八分 · = 十六分 · - 延音 · 0 休止 · | 小节线</div>
+            </div>
+
+            <div class="drum-panel">
+              <div class="subpanel-head">
+                <span data-i18n="drumMatrixTitle">16 步硬件鼓机矩阵（点击即响）</span>
+                <button id="btn-reroll-drums-inline" class="btn-subtle btn-xs" type="button" data-i18n="rerollDrumsBtn">🎲 重抽鼓型</button>
+              </div>
+              <div id="drum-matrix" class="drum-matrix"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: Printable A4 Lead Sheet & Rotating Vinyl Lyric Card Preview -->
+        <section class="tab-panel" id="panel-preview" data-panel="preview">
+          <div class="sub-toolbar">
+            <div class="toolbar-left">
+              <span class="toolbar-tip" data-i18n="previewTip">实时预览 A4 可打印简谱与 33⅓ RPM 旋转黑胶动态歌词卡，导出后可独立分享或打印</span>
+            </div>
+            <div class="toolbar-actions">
+              <button id="btn-print-leadsheet" class="btn-subtle" type="button" data-i18n="printLeadBtn">🖨️ 打印 / 新窗打开简谱</button>
+              <button id="btn-open-vinyl" class="btn-subtle" type="button" data-i18n="openVinylBtn">💿 打开独立黑胶卡</button>
+              <button id="btn-copy-prompt-tags" class="btn-aurora" type="button" data-i18n="copyTagsBtn">📋 复制引擎标签</button>
+            </div>
+          </div>
+
+          <div class="preview-split">
+            <!-- Left: A4 Printable Numbered Jianpu + Chord Lead Sheet -->
+            <div class="preview-pane leadsheet-pane">
+              <div class="subpanel-head">
+                <span data-i18n="leadSheetPreviewTitle">A4 简谱与和弦总谱预览</span>
+                <span class="mini-hint" id="leadsheet-mode-tag">Live Engraving</span>
+              </div>
+              <div class="a4-sheet-scroll">
+                <article id="live-leadsheet-paper" class="a4-paper"></article>
+              </div>
+            </div>
+
+            <!-- Right: Rotating 33⅓ RPM Obsidian Aurora Vinyl Lyric Card -->
+            <div class="preview-pane vinyl-pane">
+              <div class="subpanel-head">
+                <span data-i18n="vinylCardTitle">33⅓ RPM 旋转黑胶动态歌词卡</span>
+                <span class="mini-hint tabular" id="vinyl-chord-pill">—</span>
+              </div>
+              <div class="vinyl-stage" id="vinyl-stage">
+                <div class="vinyl-turntable">
+                  <div class="vinyl-disc" id="vinyl-disc">
+                    <div class="vinyl-grooves"></div>
+                    <div class="vinyl-label">
+                      <span class="vinyl-label-brand">MUSEWISH</span>
+                      <span class="vinyl-label-title" id="vinyl-label-title">City Pop</span>
+                      <span class="vinyl-label-meta tabular" id="vinyl-label-meta">108 BPM · F</span>
+                      <span class="vinyl-spindle"></span>
+                    </div>
+                  </div>
+                  <div class="vinyl-tonearm" id="vinyl-tonearm" aria-hidden="true"></div>
+                </div>
+                <div class="vinyl-lyrics-window" id="vinyl-lyrics-window"></div>
+                <div class="prompt-tags-strip">
+                  <div class="prompt-tags-label">Prompt Tags (ACE-Step 1.5 / CosyVoice 2)</div>
+                  <div class="prompt-tags-text mono" id="preview-prompt-tags">—</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- =================================================================
+         BOTTOM DOCK: 5-Track Hardware Mixer + Right Gate QA Master Panel
+         ================================================================= -->
+    <footer class="daw-mixer-dock" role="region" aria-label="5-Track Mixer & Gate QA">
+      <div class="mixer-strips" id="mixer-strips"></div>
+
+      <aside class="qa-master-panel" id="qa-master-panel">
+        <div class="qa-head">
+          <div class="qa-title-wrap">
+            <span class="qa-badge-pill unrendered" id="qa-status-pill">GATE QA</span>
+            <span class="qa-score tabular" id="qa-overall-score">—</span>
+          </div>
+          <button id="btn-render-qa" class="render-qa-btn" type="button">
+            <span>⚡</span>
+            <span data-i18n="renderQaBtn">渲染 + 质检</span>
+          </button>
+        </div>
+
+        <div class="qa-gates-grid" id="qa-gates-grid">
+          <div class="gate-chip" data-gate="G1_true_peak">
+            <span class="gate-id">G1</span>
+            <span class="gate-name" data-i18n="gateG1">真峰值</span>
+            <span class="gate-val tabular" id="gate-val-g1">—</span>
+          </div>
+          <div class="gate-chip" data-gate="G2_loudness_dynamics">
+            <span class="gate-id">G2</span>
+            <span class="gate-name" data-i18n="gateG2">响度</span>
+            <span class="gate-val tabular" id="gate-val-g2">—</span>
+          </div>
+          <div class="gate-chip" data-gate="G3_harmonic_alignment">
+            <span class="gate-id">G3</span>
+            <span class="gate-name" data-i18n="gateG3">调内和声</span>
+            <span class="gate-val tabular" id="gate-val-g3">—</span>
+          </div>
+          <div class="gate-chip" data-gate="G4_prosody_and_cliche">
+            <span class="gate-id">G4</span>
+            <span class="gate-name" data-i18n="gateG4">三语禁词</span>
+            <span class="gate-val tabular" id="gate-val-g4">—</span>
+          </div>
+        </div>
+
+        <div class="qa-summary-line" id="qa-summary-line" data-i18n="qaIdleHint">点击「渲染 + 质检」运行 Core 1/2 音频合成与 4 项确定性硬门禁</div>
+      </aside>
+    </footer>
+  </div>
+
+  <!-- =================================================================
+       MODALS: Plus Co-Producer Bridge, Local Re-Wish, 3-Core Engines, Export Bundle
+       ================================================================= -->
+
+  <!-- Modal 1: 🤝 ChatGPT Plus Co-Producer Bridge -->
+  <div class="modal-backdrop" id="modal-plus-bridge" hidden role="dialog" aria-modal="true" aria-labelledby="plus-modal-title">
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <h3 id="plus-modal-title">🤝 ChatGPT Plus 零 API 费协同桥</h3>
+        <button class="modal-close" type="button" data-close-modal="modal-plus-bridge">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc" data-i18n="plusModalDesc">导出严卡拍数/重音/禁词约束的 JSON 工单，复制到 ChatGPT Plus (GPT-6.2 Sol Medium 填英文词 / High 算爵士替代和弦)，再将返回 JSON 粘贴导入直接回写时间轴。</p>
+        <div class="form-grid-2">
+          <label class="field-box">
+            <span class="field-label" data-i18n="plusTargetSec">目标段落</span>
+            <select id="plus-section-select" class="daw-select"></select>
+          </label>
+          <label class="field-box">
+            <span class="field-label" data-i18n="plusTaskMode">协同任务模式</span>
+            <select id="plus-task-mode" class="daw-select">
+              <option value="english_idiomatic_lyrics_and_jazz_voicing">欧美地道歌词 + 爵士和声 (Medium/High)</option>
+              <option value="jazz_tritone_reharmonization">三全音替代与延伸和弦重配 (High)</option>
+              <option value="bilingual_hook_polish">双语副歌 Hook 留白润色 (Medium)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="modal-action-bar">
+          <button id="btn-plus-export" class="btn-aurora" type="button" data-i18n="plusExportBtn">📤 生成协同工单</button>
+          <button id="btn-plus-copy" class="btn-subtle" type="button" data-i18n="plusCopyBtn">📋 复制 Prompt</button>
+          <span class="mini-hint" id="plus-effort-hint"></span>
+        </div>
+
+        <textarea id="plus-export-output" class="code-textarea mono" rows="7" readonly placeholder="点击上方「生成协同工单」..."></textarea>
+
+        <div class="modal-divider"></div>
+
+        <label class="field-box">
+          <span class="field-label" data-i18n="plusImportLabel">粘贴 ChatGPT Plus 返回的 JSON Patch（需含 sections 数组）</span>
+          <textarea id="plus-import-input" class="code-textarea mono" rows="6" placeholder='{"sections": [{"section_id": "chorus_1", "chord_symbols": ["Fmaj9", "E7alt", "Am9", "Dm9"], "lyrics_lines": ["..."]}]}'></textarea>
+        </label>
+        <div class="modal-action-bar">
+          <button id="btn-plus-import" class="cta-btn" type="button" data-i18n="plusImportBtn">📥 导入补丁并过 0-Token 咬合门禁</button>
+          <span class="mini-hint" id="plus-import-status"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: ✨ Local Section Re-Wish -->
+  <div class="modal-backdrop" id="modal-rewish" hidden role="dialog" aria-modal="true" aria-labelledby="rewish-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="rewish-modal-title">✨ 段落局部再许愿 (Local Re-Wish)</h3>
+        <button class="modal-close" type="button" data-close-modal="modal-rewish">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="rewish-target-banner" id="rewish-target-banner">Target: Verse</div>
+        <div class="quick-chips" id="rewish-chips">
+          <button type="button" class="chip-btn" data-rewish="副歌更燃更密集，节奏推进感拉满">🔥 更燃更密集</button>
+          <button type="button" class="chip-btn" data-rewish="安静轻柔留白，减少鼓组密度，强调呼吸感">🌙 安静留白</button>
+          <button type="button" class="chip-btn" data-rewish="加入爵士色彩和弦与柔和借用和声">🎷 爵士色彩和弦</button>
+        </div>
+        <label class="field-box">
+          <span class="field-label" data-i18n="rewishInstLabel">定向微调指令</span>
+          <textarea id="rewish-instruction" class="wish-textarea" rows="3" placeholder="输入对该段落的定向修改意见，其余段落 100% 保持原样..."></textarea>
+        </label>
+        <div class="form-grid-2">
+          <label class="field-box">
+            <span class="field-label"><span data-i18n="rewishEnergyDelta">能量增量</span>: <strong id="rewish-energy-val" class="tabular">Auto</strong></span>
+            <input id="rewish-energy-delta" type="range" min="-0.5" max="0.5" step="0.05" value="0" class="daw-range">
+          </label>
+          <label class="field-box">
+            <span class="field-label" data-i18n="rewishChordsLabel">指定和弦(逗号分隔，可选)</span>
+            <input id="rewish-chords-input" class="daw-input" type="text" placeholder="Fmaj9, E7, Am9, Gm9">
+          </label>
+        </div>
+        <label class="field-box">
+          <span class="field-label" data-i18n="rewishLyricsLabel">替换本段歌词(每行一句，留空保持原词)</span>
+          <textarea id="rewish-lyrics-input" class="wish-textarea" rows="3"></textarea>
+        </label>
+        <div class="modal-action-bar right">
+          <button class="btn-subtle" type="button" data-close-modal="modal-rewish" data-i18n="cancelBtn">取消</button>
+          <button id="btn-confirm-rewish" class="cta-btn" type="button" data-i18n="confirmRewishBtn">✨ 执行局部再许愿</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 3: 3-Core Audio Engine & Quota Pool Inspector -->
+  <div class="modal-backdrop" id="modal-engines" hidden role="dialog" aria-modal="true" aria-labelledby="engines-modal-title">
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <h3 id="engines-modal-title">⚡ 三核音频引擎路由 & 订阅池状态</h3>
+        <button class="modal-close" type="button" data-close-modal="modal-engines">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="engine-options-bar">
+          <label class="inline-check">
+            <input type="checkbox" id="engine-prefer-edge-tts">
+            <span data-i18n="preferEdgeTts">Core 1 导唱优先启用 edge-tts（关闭则使用 100% 离线多语共振峰歌唱合成）</span>
+          </label>
+          <button id="btn-refresh-engines" class="btn-subtle btn-xs" type="button" data-i18n="refreshBtn">刷新探针</button>
+        </div>
+        <div id="engines-status-grid" class="engines-grid"></div>
+        <div id="pool-health-box" class="pool-health-box"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 4: Full-Format Commercial Export Suite -->
+  <div class="modal-backdrop" id="modal-export" hidden role="dialog" aria-modal="true" aria-labelledby="export-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="export-modal-title">📦 一键全格式商业交付套件</h3>
+        <button class="modal-close" type="button" data-close-modal="modal-export">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="export-summary-banner" class="export-banner">准备导出全套交付物（Master WAV / 5 Stems / SMF MIDI / A4 简谱 / 旋转黑胶歌词卡 / QA 报告 / ZIP）...</div>
+        <div id="export-links-grid" class="export-links-grid"></div>
+        <div class="modal-action-bar right">
+          <button id="btn-rerun-export" class="btn-aurora" type="button" data-i18n="reExportBtn">📦 重新打包导出</button>
+          <button class="btn-subtle" type="button" data-close-modal="modal-export" data-i18n="closeBtn">关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 5: 409 Save Conflict Resolver (P1-02) -->
+  <div class="modal-backdrop" id="modal-save-conflict" hidden role="dialog" aria-modal="true" aria-labelledby="conflict-modal-title">
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <h3 id="conflict-modal-title" data-i18n="conflictModalTitle">⚠️ 保存冲突处理 (HTTP 409)</h3>
+        <button class="modal-close" type="button" data-close-modal="modal-save-conflict" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="conflict-summary-banner" class="conflict-banner">正在读取服务端最新蓝图并对比字段差异…</div>
+        <div id="conflict-meta-strip" class="conflict-meta-strip"></div>
+        <div id="conflict-quick-actions" class="conflict-quick-bar" hidden>
+          <button id="btn-conflict-choose-local" class="btn-subtle btn-xs" type="button" data-i18n="conflictChooseAllLocal">冲突项全选本地</button>
+          <button id="btn-conflict-choose-server" class="btn-subtle btn-xs" type="button" data-i18n="conflictChooseAllServer">冲突项全选服务端</button>
+          <button id="btn-conflict-refresh" class="btn-subtle btn-xs" type="button" data-i18n="conflictRefreshBtn">刷新服务端最新版</button>
+        </div>
+        <div id="conflict-fields-list" class="conflict-fields-list"></div>
+        <div id="conflict-error-box" class="conflict-error-box" hidden></div>
+        <div class="modal-action-bar conflict-footer-bar">
+          <button id="btn-conflict-discard-local" class="btn-subtle danger-outline" type="button" data-i18n="conflictDiscardLocalBtn">放弃本地编辑并加载最新版</button>
+          <div class="conflict-footer-right">
+            <button class="btn-subtle" type="button" data-close-modal="modal-save-conflict" data-i18n="conflictLaterBtn">稍后处理（保留本地草稿）</button>
+            <button id="btn-conflict-apply" class="btn-aurora" type="button" data-i18n="conflictApplyBtn">合并并提交新修订</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+  <script defer src="/web_synth.js"></script>
+  <script defer src="/studio.js"></script>
+</body>
+</html>

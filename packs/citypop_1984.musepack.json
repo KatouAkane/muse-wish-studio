@@ -1,0 +1,73 @@
+{
+  "id": "citypop_1984",
+  "name": "昭和海风 · 1984 City Pop",
+  "version": "1.0.0",
+  "license": "MIT",
+  "default_bpm": 108,
+  "bpm_range": [96, 122],
+  "default_key": "F",
+  "scale_mode": "major",
+  "swing_ratio": 0.08,
+  "ambience_default": "vinyl_breeze",
+  "instruments": {
+    "chords": "rhodes_ep",
+    "bass": "funky_bass",
+    "drums": "retro_linn",
+    "arp": "brass_bell_arp",
+    "vocal": "airy_pop"
+  },
+  "progressions": {
+    "A": ["Fmaj7", "E7", "Am7", "Gm7"],
+    "B": ["Bbmaj7", "C7sus4", "Am7", "Dm7"],
+    "C": ["Gm9", "C9", "Fmaj7", "Dm9"]
+  },
+  "drum_patterns": {
+    "Verse": {
+      "kick":  [1,0,0,0, 0,0,1,0, 1,0,0,0, 0,0,0,0],
+      "snare": [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+      "chh":   [1,0,1,1, 1,0,1,0, 1,0,1,1, 1,0,1,0],
+      "ohh":   [0,0,0,0, 0,0,0,1, 0,0,0,0, 0,0,0,1],
+      "clap":  [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0]
+    },
+    "Chorus": {
+      "kick":  [1,0,0,1, 0,0,1,0, 1,0,1,0, 0,0,1,0],
+      "snare": [0,0,0,0, 1,0,0,1, 0,0,0,0, 1,0,0,0],
+      "chh":   [1,1,1,1, 1,1,1,0, 1,1,1,1, 1,1,1,0],
+      "ohh":   [0,0,0,0, 0,0,0,1, 0,0,0,0, 0,0,0,1],
+      "clap":  [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,1,0]
+    }
+  },
+  "prompt_tags": "1980s Japanese City Pop, Rhodes electric piano, slap bass groove,maj7 and dom7 chords, warm analog tape, seaside evening breeze",
+  "sample_lyrics": {
+    "zh": [
+      "便利店冰块撞响塑料杯沿",
+      "末班电车正拐过旧海岸线",
+      "车窗把路灯拉成金色长弦",
+      "没说出口的话留在检票口前",
+      "海风吹乱你衬衫第三颗扣",
+      "收音机唱着八四年的前奏",
+      "绿灯亮起时我们挥一挥手",
+      "把夏夜折进车票根里收好就走"
+    ],
+    "ja": [
+      "終電の窓に揺れる街灯り",
+      "ぬるいサイダーを指で弾いた",
+      "潮風がほどく夏の約束を",
+      "改札の向こうそっと手を振った",
+      "真夜中のハイウェイ光るテールランプ",
+      "カセットの歌が今も回り出す",
+      "言いかけた言葉波に預けたら",
+      "夜明け前の空少し青くなる"
+    ],
+    "en": [
+      "Ice cubes clink inside a paper cup",
+      "Last coastal train is slowly pulling up",
+      "Sodium streetlights blur across the pane",
+      "Ticket stub folded from the summer rain",
+      "Ocean breeze catches on your collar seam",
+      "FM radio hums a faded theme",
+      "Green light turns and we wave across the track",
+      "Keeping the warm night without looking back"
+    ]
+  }
+}

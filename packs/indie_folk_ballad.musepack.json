@@ -1,0 +1,73 @@
+{
+  "id": "indie_folk_ballad",
+  "name": "晚风旧站台 · 温暖木吉他民谣",
+  "version": "1.0.0",
+  "license": "MIT",
+  "default_bpm": 78,
+  "bpm_range": [64, 94],
+  "default_key": "D",
+  "scale_mode": "major",
+  "swing_ratio": 0.03,
+  "ambience_default": "vinyl_breeze",
+  "instruments": {
+    "chords": "acoustic_guitar_pad",
+    "bass": "warm_upright_bass",
+    "drums": "soft_brush_kit",
+    "arp": "fingerstyle_pluck",
+    "vocal": "intimate_folk"
+  },
+  "progressions": {
+    "A": ["Dmaj7", "A", "Bm7", "Gadd9"],
+    "B": ["Em7", "F#m7", "Gmaj7", "Asus4"],
+    "C": ["Bm7", "F#m7", "Gmaj7", "Dmaj7"]
+  },
+  "drum_patterns": {
+    "Verse": {
+      "kick":  [1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0],
+      "snare": [0,0,0,0, 0,0,0,0, 0,0,0,0, 1,0,0,0],
+      "chh":   [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0],
+      "ohh":   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0],
+      "clap":  [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0]
+    },
+    "Chorus": {
+      "kick":  [1,0,0,0, 0,0,1,0, 1,0,0,0, 0,0,0,0],
+      "snare": [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+      "chh":   [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0],
+      "ohh":   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0],
+      "clap":  [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0]
+    }
+  },
+  "prompt_tags": "Intimate Indie Folk Ballad, fingerpicked acoustic guitar, warm cello pad, upright bass, soft brush percussion, honest storytelling vocals",
+  "sample_lyrics": {
+    "zh": [
+      "站台长椅掉了一小块绿漆",
+      "保温杯里剩半口温热白水",
+      "行李箱滚轮停在黄线以内",
+      "毛衣袖口起球的线头没剪",
+      "北风把时刻表吹得轻轻响",
+      "你低头替我系紧旧围巾结",
+      "列车进站带起落叶转一圈",
+      "隔着玻璃哈一口白雾再见"
+    ],
+    "en": [
+      "Green paint is peeling along the wood bench",
+      "Thermos of tea keeps away the cold trench",
+      "Suitcase wheels rest just behind the white line",
+      "Loose woollen thread on a sweater of mine",
+      "North wind is rustling the timetable sheet",
+      "You knot my scarf before finding a seat",
+      "Train pulls in swirling dry leaves on the floor",
+      "Fogging the glass as they fasten the door"
+    ],
+    "ja": [
+      "ベンチのペンキが少し剥がれて",
+      "魔法瓶にはぬるい白湯が残る",
+      "白線の内側スーツケース止め",
+      "セーターの袖口毛玉を摘んだ",
+      "北風が揺らす時刻表の紙",
+      "マフラーを黙って結び直す君",
+      "落ち葉を巻いて列車が滑り込み",
+      "曇った窓に指で丸を描いた"
+    ]
+  }
+}

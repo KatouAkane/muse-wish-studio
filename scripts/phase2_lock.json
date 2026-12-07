@@ -1,0 +1,133 @@
+{
+  "schema_version": 2,
+  "policy": "fail_closed_cleanroom_mit_apache2_only",
+  "allowed_spdx_licenses": ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unlicense"],
+  "pytorch_cuda_index": "https://download.pytorch.org/whl/cu128",
+  "pinned_packages": {
+    "pip": { "version": "24.3.1", "spdx_license": "MIT", "group": "build_tools" },
+    "setuptools": { "version": "75.6.0", "spdx_license": "MIT", "group": "build_tools" },
+    "wheel": { "version": "0.45.1", "spdx_license": "MIT", "group": "build_tools" },
+    "torch": { "version": "2.8.0", "spdx_license": "BSD-3-Clause", "group": "pytorch" },
+    "torchaudio": { "version": "2.8.0", "spdx_license": "BSD-2-Clause", "group": "pytorch" },
+    "torchvision": { "version": "0.23.0", "spdx_license": "BSD-3-Clause", "group": "pytorch" },
+    "fastapi": { "version": "0.115.6", "spdx_license": "MIT", "group": "runtime" },
+    "uvicorn": { "version": "0.34.0", "extras": ["standard"], "spdx_license": "BSD-3-Clause", "group": "runtime" },
+    "numpy": { "version": "2.1.3", "spdx_license": "BSD-3-Clause", "group": "runtime" },
+    "scipy": { "version": "1.14.1", "spdx_license": "BSD-3-Clause", "group": "runtime" },
+    "soundfile": { "version": "0.12.1", "spdx_license": "BSD-3-Clause", "group": "runtime" },
+    "huggingface_hub": { "version": "0.27.1", "spdx_license": "Apache-2.0", "group": "runtime" },
+    "safetensors": { "version": "0.4.5", "spdx_license": "Apache-2.0", "group": "runtime" },
+    "einops": { "version": "0.8.0", "spdx_license": "MIT", "group": "runtime" },
+    "onnxruntime": { "version": "1.20.1", "spdx_license": "MIT", "group": "alchemy_deps" },
+    "librosa": { "version": "0.11.0", "spdx_license": "ISC", "group": "alchemy_deps" },
+    "mir-eval": { "version": "0.8.2", "spdx_license": "MIT", "group": "alchemy_deps" },
+    "pretty-midi": { "version": "0.2.11.post0", "spdx_license": "MIT", "group": "alchemy_deps" },
+    "resampy": { "version": "0.4.2", "spdx_license": "ISC", "group": "alchemy_deps" },
+    "scikit-learn": { "version": "1.6.1", "spdx_license": "BSD-3-Clause", "group": "alchemy_deps" },
+    "dora-search": { "version": "0.1.13", "spdx_license": "MIT", "group": "alchemy_deps" },
+    "julius": { "version": "0.2.8", "spdx_license": "MIT", "group": "alchemy_deps" },
+    "openunmix": { "version": "1.3.0", "spdx_license": "MIT", "group": "alchemy_deps" },
+    "pyyaml": { "version": "6.0.2", "spdx_license": "MIT", "group": "alchemy_deps" },
+    "tqdm": { "version": "4.67.1", "spdx_license": "MIT", "group": "alchemy_deps" },
+    "treetable": { "version": "0.2.6", "spdx_license": "Unlicense", "group": "alchemy_deps" },
+    "retrying": { "version": "1.3.4", "spdx_license": "Apache-2.0", "group": "alchemy_deps" },
+    "demucs": { "version": "4.0.1", "spdx_license": "MIT", "group": "alchemy", "no_deps": true },
+    "basic-pitch": { "version": "0.4.0", "spdx_license": "Apache-2.0", "group": "alchemy", "no_deps": true }
+  },
+  "excluded_repositories": {
+    "DiffRhythm": {
+      "url": "https://github.com/ASLP-lab/DiffRhythm2.git",
+      "audited_commit": "7804f821b797b4f276090e1a9dcd37e97d9915d5",
+      "weight_repo_id": "ASLP-lab/DiffRhythm2",
+      "exclusion_reason": "Default inference loads OpenMuQ/MuQ-MuLan-large, whose weights exclude commercial use: https://huggingface.co/OpenMuQ/MuQ-MuLan-large"
+    }
+  },
+  "pinned_repositories": {
+    "ACE-Step": {
+      "url": "https://github.com/ACE-Music/ACE-Step-1.5.git",
+      "spdx_license": "MIT",
+      "license_keywords": [
+        "MIT License",
+        "Permission is hereby granted, free of charge"
+      ],
+      "pinned_commit": "ca1e85fe9430179831e6bc6be790c332190a3866",
+      "weights_sha256": {
+        "Qwen3-Embedding-0.6B/model.safetensors": "0437e45c94563b09e13cb7a64478fc406947a93cb34a7e05870fc8dcd48e23fd",
+        "Qwen3-Embedding-0.6B/tokenizer.json": "def76fb086971c7867b829c23a26261e38d9d74e02139253b38aeb9df8b4b50a",
+        "acestep-5Hz-lm-1.7B/model.safetensors": "f161689da73e5ecefa28ff780d51c2d92a00f056d021d7933c779ed5c6cd7db8",
+        "acestep-5Hz-lm-1.7B/tokenizer.json": "35af56c3f5cb3ea2cc578aa28a8937770981d504f183ac5c8c38baf4bbd4af4d",
+        "acestep-5Hz-lm-1.7B/tokenizer_config.json": "6cd70cdd89425971794f5235562edcc608b0629a6c4686ae51a8b8c8b8ba5e95",
+        "acestep-v15-turbo/model.safetensors": "3f6e0797fad420a39bd33979eb6e840e30989e34a3794e843d23b60ec6e422d7",
+        "acestep-v15-turbo/silence_latent.pt": "a778e9dd942f5e8b2c09c55370782d318834432b03dabbcdf70e6ed49ad6358b",
+        "vae/diffusion_pytorch_model.safetensors": "da17edb604c40deaf09e9b24974e590d1ca83a374070e5d0884cfa4bed9a99b0"
+      },
+      "weight_source": {
+        "repo_id": "ACE-Music/Ace-Step1.5",
+        "revision": "19671f406d603126926c1b7e2adc169acbcade22",
+        "modelscope_repo_id": "ACE-Step/Ace-Step1.5",
+        "modelscope_revision": "3e24671cd4f2830dea1cbf5eaaf00cab1087f7ea",
+        "license": "mit",
+        "local_dir": "checkpoints"
+      }
+    },
+    "OpenVoice": {
+      "url": "https://github.com/myshell-ai/OpenVoice.git",
+      "spdx_license": "MIT",
+      "license_keywords": [
+        "MIT License",
+        "Permission is hereby granted, free of charge"
+      ],
+      "pinned_commit": "74a1d147b17a8c3092dd5430504bd83ef6c7eb23",
+      "weights_sha256": {
+        "base_speakers/ses/en-au.pth": "5e9782233deef51fc5289d05ad4dd4ce12b196e282eccf6b6db6256bbd02daaa",
+        "base_speakers/ses/en-br.pth": "2bf5a88025cfd10473b25d65d5c0e608338ce4533059c5f9a3383e69c812d389",
+        "base_speakers/ses/en-default.pth": "e4139de3bc2ea162f45a5a5f9559b710686c9689749b5ab8945ee5e2a082d154",
+        "base_speakers/ses/en-india.pth": "ad03d946757e95fe9e13239aa4b11071d98f22316f604f34b1a0b4bdf41cda48",
+        "base_speakers/ses/en-newest.pth": "6a3798229b1114f0e9cc137b33211809def7dda5a8a9398d5a112c0b42699177",
+        "base_speakers/ses/en-us.pth": "0d092d4af0815a4bfbc6105b65621ab68dc4c61b2f55044d8a66968a34947c32",
+        "base_speakers/ses/es.pth": "b8cece8853fb75b9f5217a1f5cda9807bac92a3e4c4547fc651e404d05deff63",
+        "base_speakers/ses/fr.pth": "8a01f6d30a73efa368c288a542a522a2bcdd4e2ec5589d8646b307cf8e2ad9ae",
+        "base_speakers/ses/jp.pth": "7b645ff428de4a57a22122318968f1e6127ac81fda2e2aa66062deccd3864416",
+        "base_speakers/ses/kr.pth": "f501479d6072741a396725bec79144653e9f4a5381b85901e29683aa169795df",
+        "base_speakers/ses/zh.pth": "2b353de562700c13faacf096ecfc0adcafd26e6704a9feef572be1279714e031",
+        "converter/checkpoint.pth": "9652c27e92b6b2a91632590ac9962ef7ae2b712e5c5b7f4c34ec55ee2b37ab9e"
+      },
+      "weight_source": {
+        "repo_id": "myshell-ai/OpenVoiceV2",
+        "revision": "f36e7edfe1684461a8343844af60babc2efbb727",
+        "modelscope_repo_id": "myshell-ai/OpenVoiceV2",
+        "modelscope_revision": "92b0112664323f17392403376cea509a035296ce",
+        "license": "mit",
+        "local_dir": "checkpoints_v2"
+      }
+    },
+    "CosyVoice": {
+      "url": "https://github.com/FunAudioLLM/CosyVoice.git",
+      "spdx_license": "Apache-2.0",
+      "license_keywords": [
+        "Apache License",
+        "Version 2.0"
+      ],
+      "pinned_commit": "074ca6dc9e80a2f424f1f74b48bdd7d3fea531cc",
+      "weights_sha256": {
+        "CosyVoice-BlankEN/model.safetensors": "130282af0dfa9fe5840737cc49a0d339d06075f83c5a315c3372c9a0740d0b96",
+        "asset/dingding.png": "7f04815e2e676d31b089af6fa270135f3214f2193d5e0ad98b491d007d48f1c6",
+        "campplus.onnx": "a6ac6a63997761ae2997373e2ee1c47040854b4b759ea41ec48e4e42df0f4d73",
+        "flow.decoder.estimator.fp32.onnx": "cd54e4281701e6630730da64502d77b7e8b6e5c057cca65128bffb50f85cbf98",
+        "flow.pt": "ff4c2f867674411e0a08cee702996df13fa67c1cd864c06108da88d16d088541",
+        "hift.pt": "3386cc880324d4e98e05987b99107f49e40ed925b8ecc87c1f4939432d429879",
+        "llm.pt": "b144ef55b51ce8cfb79a73c90dbba0bdaba4e451c0ebcfab20f769264f84a608",
+        "speech_tokenizer_v2.batch.onnx": "5b45a98572ed21e3a3ebf50201f3020567f7db40e9a57509b790b2982f5c07b7",
+        "speech_tokenizer_v2.onnx": "d43342aa12163a80bf07bffb94c9de2e120a8df2f9917cd2f642e7f4219c6f71"
+      },
+      "weight_source": {
+        "repo_id": "FunAudioLLM/CosyVoice2-0.5B",
+        "revision": "eec1ae6c79877dbd9379285cf8789c9e0879293d",
+        "modelscope_repo_id": "iic/CosyVoice2-0.5B",
+        "modelscope_revision": "6e3aa301f53582fa2de88625f89a29cb80d0fba1",
+        "license": "apache-2.0",
+        "local_dir": "pretrained_models/CosyVoice2-0.5B"
+      }
+    }
+  }
+}
