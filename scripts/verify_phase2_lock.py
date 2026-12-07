@@ -137,6 +137,32 @@ def verify_repo_and_weights(
                 f"License verification failed for '{repo_name}': expected {meta.get('spdx_license')} keywords {keywords}."
             )
 
+    for sub_rel, sub_meta in (meta.get("submodules") or {}).items():
+        sub_commit = str(sub_meta.get("pinned_commit", "")).strip().lower()
+        sub_dir = (repo_dir / sub_rel).resolve()
+        if not sub_dir.is_relative_to(repo_dir.resolve()) or not (sub_dir / ".git").exists():
+            errors.append(f"Pinned submodule missing for '{repo_name}/{sub_rel}'.")
+            continue
+        sub_proc = subprocess.run(
+            ["git", "-C", str(sub_dir), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        sub_head = sub_proc.stdout.strip().lower()
+        if sub_proc.returncode != 0 or sub_head != sub_commit:
+            errors.append(
+                f"Submodule commit mismatch for '{repo_name}/{sub_rel}': HEAD='{sub_head}' != pinned '{sub_commit}'."
+            )
+        sub_lic = next((p for p in (sub_dir / "LICENSE", sub_dir / "LICENSE.txt", sub_dir / "LICENSE.md") if p.is_file()), None)
+        if sub_lic is None:
+            errors.append(f"Missing LICENSE file in submodule '{repo_name}/{sub_rel}'.")
+        else:
+            s_txt = sub_lic.read_text(encoding="utf-8", errors="ignore")
+            s_kw = sub_meta.get("license_keywords") or []
+            if s_kw and not any(kw.lower() in s_txt.lower() for kw in s_kw):
+                errors.append(f"Submodule license verification failed for '{repo_name}/{sub_rel}'.")
+
     weights_map = meta.get("weights_sha256") or {}
     if not isinstance(weights_map, dict) or not weights_map:
         errors.append(
@@ -211,7 +237,12 @@ def installation_blockers(lock: dict[str, Any]) -> list[str]:
         weights = meta.get("weights_sha256") or {}
         if not weights or any(not _SHA256_RE.fullmatch(value) for value in weights.values()):
             errors.append(f"{name}: missing or invalid SHA-256 digest.")
-        for entry in [source.get("local_dir", ""), *weights]:
+        for sub_rel, sub_meta in (meta.get("submodules") or {}).items():
+            if not _COMMIT_SHA_RE.fullmatch(sub_meta.get("pinned_commit", "")):
+                errors.append(f"{name}/{sub_rel}: missing audited 40-char submodule commit.")
+            if sub_meta.get("spdx_license", "").lower() not in allowed:
+                errors.append(f"{name}/{sub_rel}: submodule license outside the commercial allowlist.")
+        for entry in [source.get("local_dir", ""), *weights, *(meta.get("submodules") or {}).keys()]:
             path = Path(entry)
             if not path.parts or path.anchor or ".." in path.parts:
                 errors.append(f"{name}: invalid weight path {entry!r}.")
@@ -399,6 +430,51 @@ def sync_and_verify_repositories(lock: dict[str, Any], models_dir: Path) -> list
             if r_co.returncode != 0:
                 all_errors.append(f"Failed checking out pinned commit {pinned_commit} for '{repo_name}': {r_co.stderr.strip()}")
                 continue
+
+        for sub_rel, sub_meta in (meta.get("submodules") or {}).items():
+            sub_dir = (repo_dir / sub_rel).resolve()
+            if not sub_dir.is_relative_to(repo_dir.resolve()):
+                all_errors.append(f"Submodule path outside {repo_name}: {sub_rel}")
+                continue
+            sub_commit = str(sub_meta["pinned_commit"]).strip().lower()
+            if not (sub_dir / ".git").exists():
+                sub_dir.mkdir(parents=True, exist_ok=True)
+                subprocess.run(["git", "init", str(sub_dir)], capture_output=True, text=True, check=False)
+            r_srem = subprocess.run(
+                ["git", "-C", str(sub_dir), "remote", "get-url", "origin"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if r_srem.returncode != 0:
+                subprocess.run(
+                    ["git", "-C", str(sub_dir), "remote", "add", "origin", str(sub_meta["url"])],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+            r_shead = subprocess.run(
+                ["git", "-C", str(sub_dir), "rev-parse", "HEAD"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if r_shead.returncode != 0 or r_shead.stdout.strip().lower() != sub_commit:
+                r_sf = subprocess.run(
+                    ["git", "-C", str(sub_dir), "fetch", "--depth", "1", "origin", sub_commit],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if r_sf.returncode != 0:
+                    all_errors.append(f"Failed fetching submodule '{repo_name}/{sub_rel}': {r_sf.stderr.strip()}")
+                    continue
+                subprocess.run(
+                    ["git", "-C", str(sub_dir), "checkout", "--detach", sub_commit],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
 
         source = meta["weight_source"]
         destination = (repo_dir / source["local_dir"]).resolve()

@@ -43,6 +43,7 @@ from .alchemy_ingestor import probe_phase2_alchemy_tools
 from .offline_synth import DEFAULT_SAMPLE_RATE, render_blueprint_to_files
 
 MAX_GPU_AUDIO_BYTES = 80 * 1024 * 1024  # 80 MiB hard cap on GPU worker responses
+DEFAULT_GPU_RENDER_TIMEOUT_SEC = float(os.environ.get("MUSEWISH_GPU_RENDER_TIMEOUT_SEC", "240.0"))
 
 
 def _read_bounded_response(resp: Any, max_bytes: int = MAX_GPU_AUDIO_BYTES) -> bytes:
@@ -362,7 +363,7 @@ class LocalGPUModelAdapter:
         engine_spec: GreenCommercialEngineSpec,
         payload: dict[str, Any],
         output_wav_path: Path,
-        timeout_sec: float = 90.0,
+        timeout_sec: float = DEFAULT_GPU_RENDER_TIMEOUT_SEC,
         *,
         expected_duration_sec: float | None = None,
         game_loop_mode: bool = False,

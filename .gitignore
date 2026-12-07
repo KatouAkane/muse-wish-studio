@@ -2,6 +2,7 @@
 .venv/
 .venv-gpu/
 .phase2_models/
+.cache/
 
 # Runtime cross-process lock & transaction state
 .musewish-control/

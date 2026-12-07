@@ -111,10 +111,15 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [Step 3/5] Installing exact pinned REST worker runtime ^(FastAPI/Uvicorn/DSP^)...
-"%GPU_PY%" -m pip install setuptools==75.6.0 fastapi==0.115.6 "uvicorn[standard]==0.34.0" numpy==2.1.3 scipy==1.14.1 soundfile==0.12.1 huggingface_hub==0.27.1 safetensors==0.4.5 einops==0.8.0
+echo [Step 3/5] Installing exact pinned REST worker ^& neural inference runtime...
+"%GPU_PY%" -m pip install setuptools==75.6.0 fastapi==0.115.6 "uvicorn[standard]==0.34.0" numpy==2.1.3 scipy==1.14.1 soundfile==0.12.1 huggingface_hub==0.36.2 safetensors==0.4.5 einops==0.8.1 transformers==4.57.6 diffusers==0.37.1 accelerate==1.12.0 loguru==0.7.3 vector-quantize-pytorch==1.21.2 diskcache==5.6.3 toml==0.10.2 hyperpyyaml==1.2.2 ruamel.yaml==0.18.10 conformer==0.3.2 inflect==7.4.0 x-transformers==2.11.24 tiktoken==0.9.0 more-itertools==10.6.0
 if errorlevel 1 (
     echo [ERROR] Failed to install pinned worker runtime packages.
+    exit /b 1
+)
+"%GPU_PY%" -m pip install --no-build-isolation --no-deps openai-whisper==20240930
+if errorlevel 1 (
+    echo [ERROR] Failed to install pinned whisper mel frontend helper.
     exit /b 1
 )
 
@@ -130,7 +135,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-"%GPU_PY%" "%VERIFIER%" --lock "%LOCK_FILE%" --verify-packages build_tools pytorch runtime alchemy_deps alchemy
+"%GPU_PY%" "%VERIFIER%" --lock "%LOCK_FILE%" --verify-packages build_tools pytorch runtime model_inference alchemy_deps alchemy
 if errorlevel 1 (
     echo [ERROR] Installed package versions did not match pinned phase2_lock.json. Aborting!
     exit /b 1

@@ -57,7 +57,7 @@ echo   Workbench : http://%HOST%:%PORT%
 if defined MUSEWISH_LOCAL_GPU_URL (
     echo   Core 2 GPU: %MUSEWISH_LOCAL_GPU_URL%
 ) else (
-    echo   Core 2 GPU: http://127.0.0.1:8019 ^(standby until Phase 2 GPU worker is running^)
+    echo   Core 2 GPU: http://127.0.0.1:8019 ^(launch via scripts\start_gpu_worker.bat^)
 )
 echo ============================================================================
 

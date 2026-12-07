@@ -15,9 +15,24 @@
     "numpy": { "version": "2.1.3", "spdx_license": "BSD-3-Clause", "group": "runtime" },
     "scipy": { "version": "1.14.1", "spdx_license": "BSD-3-Clause", "group": "runtime" },
     "soundfile": { "version": "0.12.1", "spdx_license": "BSD-3-Clause", "group": "runtime" },
-    "huggingface_hub": { "version": "0.27.1", "spdx_license": "Apache-2.0", "group": "runtime" },
+    "huggingface_hub": { "version": "0.36.2", "spdx_license": "Apache-2.0", "group": "runtime" },
     "safetensors": { "version": "0.4.5", "spdx_license": "Apache-2.0", "group": "runtime" },
-    "einops": { "version": "0.8.0", "spdx_license": "MIT", "group": "runtime" },
+    "einops": { "version": "0.8.1", "spdx_license": "MIT", "group": "runtime" },
+    "transformers": { "version": "4.57.6", "spdx_license": "Apache-2.0", "group": "model_inference" },
+    "diffusers": { "version": "0.37.1", "spdx_license": "Apache-2.0", "group": "model_inference" },
+    "accelerate": { "version": "1.12.0", "spdx_license": "Apache-2.0", "group": "model_inference" },
+    "loguru": { "version": "0.7.3", "spdx_license": "MIT", "group": "model_inference" },
+    "vector-quantize-pytorch": { "version": "1.21.2", "spdx_license": "MIT", "group": "model_inference" },
+    "diskcache": { "version": "5.6.3", "spdx_license": "Apache-2.0", "group": "model_inference" },
+    "toml": { "version": "0.10.2", "spdx_license": "MIT", "group": "model_inference" },
+    "hyperpyyaml": { "version": "1.2.2", "spdx_license": "Apache-2.0", "group": "model_inference" },
+    "ruamel.yaml": { "version": "0.18.10", "spdx_license": "MIT", "group": "model_inference" },
+    "conformer": { "version": "0.3.2", "spdx_license": "MIT", "group": "model_inference" },
+    "inflect": { "version": "7.4.0", "spdx_license": "MIT", "group": "model_inference" },
+    "x-transformers": { "version": "2.11.24", "spdx_license": "MIT", "group": "model_inference" },
+    "tiktoken": { "version": "0.9.0", "spdx_license": "MIT", "group": "model_inference" },
+    "more-itertools": { "version": "10.6.0", "spdx_license": "MIT", "group": "model_inference" },
+    "openai-whisper": { "version": "20240930", "spdx_license": "MIT", "group": "model_inference", "no_deps": true },
     "onnxruntime": { "version": "1.20.1", "spdx_license": "MIT", "group": "alchemy_deps" },
     "librosa": { "version": "0.11.0", "spdx_license": "ISC", "group": "alchemy_deps" },
     "mir-eval": { "version": "0.8.2", "spdx_license": "MIT", "group": "alchemy_deps" },
@@ -109,6 +124,17 @@
         "Version 2.0"
       ],
       "pinned_commit": "074ca6dc9e80a2f424f1f74b48bdd7d3fea531cc",
+      "submodules": {
+        "third_party/Matcha-TTS": {
+          "url": "https://github.com/shivammehta25/Matcha-TTS.git",
+          "spdx_license": "MIT",
+          "license_keywords": [
+            "MIT License",
+            "Permission is hereby granted, free of charge"
+          ],
+          "pinned_commit": "dd9105b34bf2be2230f4aa1e4769fb586a3c824e"
+        }
+      },
       "weights_sha256": {
         "CosyVoice-BlankEN/model.safetensors": "130282af0dfa9fe5840737cc49a0d339d06075f83c5a315c3372c9a0740d0b96",
         "asset/dingding.png": "7f04815e2e676d31b089af6fa270135f3214f2193d5e0ad98b491d007d48f1c6",
