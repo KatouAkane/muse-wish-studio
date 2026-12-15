@@ -135,6 +135,9 @@ def _render_project_local(
         )
         audio_cred["generation_dir"] = gen_rel_dir
         audio_cred["source_revision"] = base_rev
+        if render_res.get("dry_digest"):
+            audio_cred.update(dry_digest=render_res["dry_digest"],
+                              dry_generation=render_res.get("dry_generation") or gen_id)
 
         qa = run_audio_qa_gate(project.blueprint, render_res["master_wav"], sample_rate=int(audio_cred["sample_rate"]))
         qa_dict = qa.to_dict()
@@ -758,6 +761,28 @@ def _cmd_director(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_open_protocol(args: argparse.Namespace) -> int:
+    from studio_core.character import read_character_slot
+    from studio_core.export.open_protocols import export_cover, export_flow
+
+    try:
+        if args.command == "handoff-flow":
+            draft = export_flow(ProjectStore(args.projects_dir), args.project_id,
+                                args.flow_projects, args.slug)
+            result = {"project_id": draft["project_id"], "quote_budget": draft["quote_budget"],
+                      "project": args.slug + "/video_project.json"}
+        elif args.command == "cover-recipe":
+            name = export_cover(args.slot, args.file, args.out_dir, args.slug, args.index)
+            result = {"recipe": name, "review_first": True}
+        else:
+            result = {"characters": read_character_slot(args.slot, args.file)}
+    except (ValueError, OSError, RuntimeError, KeyError, TypeError, RecursionError) as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        return 2
+    _emit(result, args.json, [json.dumps(result, ensure_ascii=False, indent=2)])
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     root_common = argparse.ArgumentParser(add_help=False)
     root_common.add_argument("--projects-dir", default=None, help=f"Override projects directory (default: {DEFAULT_PROJECTS_DIR})")
@@ -903,6 +928,22 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_proj = sub.add_parser("projects", parents=[sub_common], help="List all saved local projects")
     p_proj.set_defaults(func=_cmd_projects)
+
+    for cmd in ("read-character", "cover-recipe"):
+        card = sub.add_parser(cmd, parents=[sub_common], help="Use an explicit local character slot")
+        card.add_argument("--slot", required=True, help="Existing directory for external character cards")
+        card.add_argument("--file", required=True, help="visual_dna.json or *.character-card.json")
+        if cmd == "cover-recipe":
+            card.add_argument("--index", type=int, default=0, help="Zero-based character index")
+            card.add_argument("--out-dir", required=True, help="Existing external recipe directory")
+            card.add_argument("--slug", required=True)
+        card.set_defaults(func=_cmd_open_protocol)
+
+    flow = sub.add_parser("handoff-flow", parents=[sub_common], help="Export an unapproved Flow draft")
+    flow.add_argument("project_id")
+    flow.add_argument("--flow-projects", required=True, help="Existing Flow projects directory")
+    flow.add_argument("--slug", required=True, help="New, unused project identifier")
+    flow.set_defaults(func=_cmd_open_protocol)
 
     p_bridge = sub.add_parser("project-bridge", parents=[sub_common], help="Serve a project operation for MCP")
     configure_project_bridge_parser(p_bridge)
