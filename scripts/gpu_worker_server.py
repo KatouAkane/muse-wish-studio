@@ -1682,7 +1682,7 @@ def create_gpu_worker_app(
 
     @app.get("/health")
     def get_health() -> dict[str, Any]:
-        return {**mgr.health_payload(), "wav_stream":True}
+        return {**mgr.health_payload(), "wav_stream": True, "free_if_idle": True}
 
     @app.post("/v1/stream/{engine}")
     async def stream(engine:str, req:Core2RenderRequest):
