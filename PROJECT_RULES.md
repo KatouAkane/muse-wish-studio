@@ -56,6 +56,5 @@
    - **`dsh-plugin-comfy-scratch`**：导出专辑/单曲封面 `.csrecipe.json` 安全积木配方（锁死 RX 9070 XT / RTX 5070 防死锁参数与 `review_first`）；
    - **`flow-video-director`**：产出 `MuseWish/beat-grid/1`（`beat_grid_storyboard.json`）及合规 `video_project.json` 至 `d:\ai\gemini\视频\projects\<slug>\`（默认 `quote_budget.approved_by_user: false` 严守 Gate 0 事前报价红线）。
 2. **单一硬门禁命令**：
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\check.ps1
-   ```
+   - **Windows 本机**：`powershell -NoProfile -ExecutionPolicy Bypass -File .\check.ps1`
+   - **Linux 云端沙盒（`Dot` / CI）**：`python3 -B scripts/check_portable.py`

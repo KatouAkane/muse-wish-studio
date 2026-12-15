@@ -1,8 +1,8 @@
 # PROGRESS — `muse-wish-studio`（音愿工坊 · 双栖 AI 音乐与白盒 DAW 平台）
 
 ## 当前状态
-- **最新完成**：`v4.0`（Phase C + Phase D）双轨验收封版并完成 **SE 工作区彻底对称迁入**（2026-12-15）——纯源码仓迁入 `projects/muse-wish-studio/`，歌曲资产与 `.venv-gpu` / `.phase2_models` 物理隔离于 `d:\ai\gemini\音乐\`；全量 **165/165** 项单测、57 条 CC0 真采样离线验签、两组 24 轮干声/包络热重混（**24/24 `< 500 ms`**，中位 `275.0 / 294.2 ms`）及 `.\check.ps1` / `.\sync-plugin.ps1` 全部跑绿。
-- **下一里程碑**：`v5.0 Wave M1`（`< 0.4s` 写时复制秒级单字修音与补录 + WebMIDI/QWERTY 实时弹录与网页外部 SFZ 发声 + 真唱智能和声派生与 ACE 拆轨自动配平 + 四插件大闭环与侧栏 MCP 满血同步）。
+- **最新完成**：`v4.0` 封版迁入 SE 工作区 + **`Stage 0` 上云净基线就绪**（2026-12-15）——补齐 Linux 同源门禁 `scripts/check_portable.py` 与 `.codex/config.toml`，全量 **165/165** 项单测、57 条 CC0 真采样验签、热重混 `< 500 ms` 及双端门禁全绿。
+- **下一里程碑**：`Stage 1` 跨四仓开放协议咬合（`MuseWish/beat-grid/1` `6/8` 修正 + `:8019 ↔ :8188` 显存礼让 + `/api/health`）与 `Stage 2` `v5.0 Wave M0~M2` 全 TS 重铸。
 
 ## 里程碑路线图
 - [x] **`v1.0–v2.5`｜100% MIT 白盒编曲内核、三语防倒字、`:8019` 8GB 单槽 GPU、动态 24 轨长曲、SSE 导演与 `< 0.5s` 干声热重混（126/126 PASS）**
