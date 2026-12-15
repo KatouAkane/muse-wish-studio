@@ -20,7 +20,10 @@ def profiles(raw):
     data=json.loads(raw.decode("utf-8-sig"))
     if not isinstance(data,dict):
         raise ValueError("需要 visual_dna.json 对象")
-    rows=data.get("characters",[data])
+    # Bunko exports a collection or a single-card envelope. Comfy's sheet is flat.
+    if "character" in data and "characters" in data:
+        raise ValueError("角色集合与单卡不可同时出现")
+    rows=data.get("characters",[data.get("character",data)])
     if not isinstance(rows,list) or not 1<=len(rows)<=64:
         raise ValueError("角色列表无效")
     result=[]
@@ -30,7 +33,7 @@ def profiles(raw):
         name=label(c.get("name_zh") or c.get("name") or c.get("name_en"))
         if not name or len(name)>80:
             raise ValueError("角色名无效")
-        palette=c.get("palette_hex",c.get("colors",[]))
+        palette=c.get("palette_hex",c.get("paletteHex",c.get("colors",[])))
         if isinstance(palette,dict):
             palette=list(palette.values())
         if not isinstance(palette,list) or any(not re.fullmatch("#[a-fA-F0-9]{6}",str(p)) for p in palette):
@@ -43,12 +46,12 @@ def profiles(raw):
             return [label(v.get("name") if isinstance(v,dict) else v) for v in values[:8]]
         props=items(c.get("signature_props",c.get("props",data.get("signature_props",[]))))
         arc=items(c.get("emotional_arc",c.get("signature_expressions",[])))
-        tags=items(c.get("immutable_identity_tags",c.get("tags",[])))
+        tags=items(c.get("immutable_identity_tags",c.get("identityTags",c.get("tags",[]))))
         role=label(c.get("role",""))
         color=(palette or ["#508391"])[0]
         cool=int(color[5:],16)>int(color[1:3],16)
-        ref=c.get("locked_ref_image")
-        if ref and (not isinstance(ref,str) or not re.fullmatch(r"[\w ()-]{1,125}\.(png|jpe?g)",ref,re.I)):
+        ref=c.get("locked_ref_image", c.get("referenceImage"))
+        if not ref or (not isinstance(ref,str) or not re.fullmatch(r"[\w ()-]{1,125}\.(png|jpe?g)",ref,re.I)):
             # Absolute paths and traversal are never opened on the user's machine.
             ref=None
         result.append(dict(name=name,role=role,tags=tags,props=props,emotional_arc=arc,colors=palette[:8],
@@ -56,6 +59,18 @@ def profiles(raw):
             seed="，".join([name,role,*["「"+s+"」" for s in props[:2]],*arc[:2]])[:1800],
             locked_ref_image=ref))
     return result
+
+
+def read_character_slot(directory, filename):
+    """Read only an explicitly selected file; never follow references in its payload."""
+    from .safe_fs import safe_read_bytes
+
+    if not isinstance(filename, str) or not (
+        filename == "visual_dna.json" or
+        re.fullmatch(r"[\w ()-]{0,120}\.character-card\.json", filename)
+    ):
+        raise ValueError("请选择 visual_dna.json 或 .character-card.json 文件名")
+    return profiles(safe_read_bytes(directory, filename, max_bytes=256 << 10))
 
 
 def checked_png(raw):
