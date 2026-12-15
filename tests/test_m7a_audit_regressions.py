@@ -18,6 +18,7 @@ import tempfile
 import threading
 import time
 import unittest
+from tests.parallel_suite import load_tests
 import zipfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -451,6 +452,7 @@ class TestM7AMasteringQAAndReleaseFlow(unittest.TestCase):
             r_wish = client.post(
                 "/api/wish",
                 json={
+                    "form_preset": "sketch_45s",
                     "wish_text": "夏夜海风温暖民谣",
                     "genre_pack_id": "indie_folk_ballad",
                     "bpm_override": 96,
@@ -529,7 +531,7 @@ class TestM7AMasteringQAAndReleaseFlow(unittest.TestCase):
             client = TestClient(app)
             r_wish = client.post(
                 "/api/wish",
-                json={"wish_text": "静默母带阻断发布测试", "genre_pack_id": "indie_folk_ballad", "generate_variants": False},
+                json={"form_preset": "sketch_45s", "wish_text": "静默母带阻断发布测试", "genre_pack_id": "indie_folk_ballad", "generate_variants": False},
             )
             pid = r_wish.json()["project_id"]
             bp = r_wish.json()["project"]["blueprint"]

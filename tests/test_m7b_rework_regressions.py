@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 import unittest
+from tests.parallel_suite import load_tests
 import zipfile
 from contextlib import contextmanager
 from pathlib import Path
@@ -50,6 +51,7 @@ class TestM7BGroup1ReleaseTransactionsAndLocks(unittest.TestCase):
             r_wish = client.post(
                 "/api/wish",
                 json={
+                    "form_preset": "sketch_45s",
                     "wish_text": "夏夜海风民谣并发事务验证",
                     "genre_pack_id": "indie_folk_ballad",
                     "bpm_override": 96,
@@ -125,7 +127,7 @@ class TestM7BGroup1ReleaseTransactionsAndLocks(unittest.TestCase):
             client = TestClient(app)
             r_wish = client.post(
                 "/api/wish",
-                json={"wish_text": "多余分轨文件隔离验证", "genre_pack_id": "indie_folk_ballad", "generate_variants": False},
+                json={"form_preset": "sketch_45s", "wish_text": "多余分轨文件隔离验证", "genre_pack_id": "indie_folk_ballad", "generate_variants": False},
             )
             pid = r_wish.json()["project_id"]
             secs = r_wish.json()["project"]["blueprint"]["sections"][:2]
@@ -157,7 +159,7 @@ class TestM7BGroup1ReleaseTransactionsAndLocks(unittest.TestCase):
             client = TestClient(app, raise_server_exceptions=False)
             r_wish = client.post(
                 "/api/wish",
-                json={"wish_text": "QA异常撤销发行资格验证", "genre_pack_id": "indie_folk_ballad", "generate_variants": False},
+                json={"form_preset": "sketch_45s", "wish_text": "QA异常撤销发行资格验证", "genre_pack_id": "indie_folk_ballad", "generate_variants": False},
             )
             pid = r_wish.json()["project_id"]
             secs = r_wish.json()["project"]["blueprint"]["sections"][:2]
@@ -202,7 +204,7 @@ class TestM7BGroup1ReleaseTransactionsAndLocks(unittest.TestCase):
 
             r_wish = client.post(
                 "/api/wish",
-                json={"wish_text": "发布中途IO失败保护旧产物", "genre_pack_id": "indie_folk_ballad", "bpm_override": 96, "generate_variants": False},
+                json={"form_preset": "sketch_45s", "wish_text": "发布中途IO失败保护旧产物", "genre_pack_id": "indie_folk_ballad", "bpm_override": 96, "generate_variants": False},
             )
             pid = r_wish.json()["project_id"]
             secs = r_wish.json()["project"]["blueprint"]["sections"][:2]
@@ -251,7 +253,7 @@ class TestM7BGroup2LocksAndFileBoundaries(unittest.TestCase):
 
             r_wish = client.post(
                 "/api/wish",
-                json={"wish_text": "组合更新与变体切换锁段不变性测试", "language_mode": "zh", "generate_variants": True},
+                json={"form_preset": "sketch_45s", "wish_text": "组合更新与变体切换锁段不变性测试", "language_mode": "zh", "generate_variants": True},
             )
             self.assertEqual(r_wish.status_code, 200)
             proj = r_wish.json()["project"]
@@ -727,7 +729,7 @@ class TestM7BGroup4RemainingP1Items(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="mw_artifact_range_") as tmp:
             app = create_app(workspace_root=WORKSPACE_ROOT, projects_dir=Path(tmp) / "projects")
             with TestClient(app) as client:
-                wish = client.post("/api/wish", json={"wish_text": "末班车扶手", "generate_variants": False})
+                wish = client.post("/api/wish", json={"form_preset": "sketch_45s", "wish_text": "末班车扶手", "generate_variants": False})
                 self.assertEqual(wish.status_code, 200, wish.text)
                 pid = wish.json()["project_id"]
                 project = app.state.store.load_project(pid)
@@ -1062,7 +1064,7 @@ function makeProj(pid, rev, bpm, key, variant = 'A') {
 
             # Pre-generate variants for a fixed wish so we know Variant A's exact interval fingerprint
             wish_text = "变体碰撞隔离发行测试"
-            sample_vars = generate_wish_variants(wish_text=wish_text, genre_pack_id="citypop_1984", language_mode="zh")
+            sample_vars = generate_wish_variants(wish_text=wish_text, form_preset="sketch_45s", genre_pack_id="citypop_1984", language_mode="zh")
             a_pitches = [
                 int(n["pitch"])
                 for sec in sample_vars["A"].sections
@@ -1086,6 +1088,7 @@ function makeProj(pid, rev, bpm, key, variant = 'A') {
             r_wish = client.post(
                 "/api/wish",
                 json={
+                    "form_preset": "sketch_45s",
                     "wish_text": wish_text,
                     "genre_pack_id": "citypop_1984",
                     "language_mode": "zh",
@@ -1175,7 +1178,7 @@ function makeProj(pid, rev, bpm, key, variant = 'A') {
             client = TestClient(app)
             r_wish = client.post(
                 "/api/wish",
-                json={"wish_text": "手动编辑统一复位自动返修测试", "language_mode": "zh", "generate_variants": False},
+                json={"form_preset": "sketch_45s", "wish_text": "手动编辑统一复位自动返修测试", "language_mode": "zh", "generate_variants": False},
             )
             pid = r_wish.json()["project_id"]
             verse_id = next(s["id"] for s in r_wish.json()["project"]["blueprint"]["sections"] if s["kind"] == "Verse")
@@ -1529,7 +1532,7 @@ try {
             client = TestClient(app)
             r_wish = client.post(
                 "/api/wish",
-                json={"wish_text": "端到端缺谱阻断导出测试", "genre_pack_id": "citypop_1984", "language_mode": "zh", "generate_variants": False},
+                json={"form_preset": "sketch_45s", "wish_text": "端到端缺谱阻断导出测试", "genre_pack_id": "citypop_1984", "language_mode": "zh", "generate_variants": False},
             )
             pid = r_wish.json()["project_id"]
             bp = r_wish.json()["project"]["blueprint"]

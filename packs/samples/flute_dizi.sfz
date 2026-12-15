@@ -1,0 +1,6 @@
+<region> sample=flute_dizi/flute_dizi10.wav pitch_keycenter=60 lokey=0 hikey=64 loop_mode=loop_continuous loop_start=58647 loop_end=171530
+<region> sample=flute_dizi/flute_dizi12.wav pitch_keycenter=69 lokey=65 hikey=70 loop_mode=loop_continuous loop_start=58749 loop_end=171838
+<region> sample=flute_dizi/flute_dizi13.wav pitch_keycenter=72 lokey=71 hikey=74 loop_mode=loop_continuous loop_start=58800 loop_end=171989
+<region> sample=flute_dizi/flute_dizi14.wav pitch_keycenter=76 lokey=75 hikey=78 loop_mode=loop_continuous loop_start=58770 loop_end=171900
+<region> sample=flute_dizi/flute_dizi15.wav pitch_keycenter=81 lokey=79 hikey=82 loop_mode=loop_continuous loop_start=58800 loop_end=171989
+<region> sample=flute_dizi/flute_dizi16.wav pitch_keycenter=84 lokey=83 hikey=127 loop_mode=loop_continuous loop_start=58570 loop_end=171301

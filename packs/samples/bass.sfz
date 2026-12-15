@@ -1,0 +1,4 @@
+<region> sample=bass/bE.wav pitch_keycenter=28 lokey=0 hikey=29
+<region> sample=bass/bA.wav pitch_keycenter=33 lokey=33 hikey=34
+<region> sample=bass/bG.wav pitch_keycenter=31 lokey=30 hikey=32
+<region> sample=bass/bC.wav pitch_keycenter=36 lokey=35 hikey=127

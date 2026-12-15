@@ -1,5 +1,6 @@
 @echo off
 setlocal EnableExtensions
+set "PYTHONDONTWRITEBYTECODE=1"
 
 for %%I in ("%~dp0..") do set "REPO_ROOT=%%~fI"
 set "PYTHONPATH=%REPO_ROOT%"
@@ -55,7 +56,7 @@ echo   Repo Root : %REPO_ROOT%
 echo   Python    : %PY_EXE%
 echo   Workbench : http://%HOST%:%PORT%
 if defined MUSEWISH_LOCAL_GPU_URL (
-    echo   Core 2 GPU: %MUSEWISH_LOCAL_GPU_URL%
+    echo   Core 2 GPU: custom loopback worker
 ) else (
     echo   Core 2 GPU: http://127.0.0.1:8019 ^(launch via scripts\start_gpu_worker.bat^)
 )

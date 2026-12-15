@@ -27,12 +27,13 @@ from studio_core.safe_fs import (
     directory_session,
     is_reparse_or_symlink,
     open_session_file,
+    resolve_data_root,
     session_lock,
     write_session_file,
 )
 
 DEFAULT_WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_PROJECTS_DIR = DEFAULT_WORKSPACE_ROOT / "projects"
+DEFAULT_PROJECTS_DIR = resolve_data_root(DEFAULT_WORKSPACE_ROOT) / "projects"
 
 _PROJECT_ID_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$")
 _RESERVED_NAMES = {"_personas", "_uploads", "_tmp", "con", "prn", "aux", "nul"}
@@ -303,9 +304,13 @@ def render_commit_updates(render: dict, credential: dict, generation: str, engin
 
 def export_commit_updates(credential: dict, generation: str, bundle: str, qa: dict) -> dict:
     filenames = {"export_master_wav": "master.wav", "midi": "song.mid", "lead_sheet_html": "lead_sheet.html",
+                 "lead_sheet_svg": "lead_sheet.svg",
                  "lyric_card_html": "lyric_card.html", "blueprint_json": "blueprint.json",
                  "prompt_tags_txt": "prompt_tags.txt", "qa_report_json": "qa_report.json",
-                 "export_render_manifest_json": "render_manifest.json"}
+                 "export_render_manifest_json": "render_manifest.json",
+                 "musicxml": "score.musicxml", "lrc": "lyrics.lrc",
+                 "storyboard": "beat_grid_storyboard.json",
+                 "provenance_json": "COMMERCIAL_PROVENANCE.json"}
     if bundle:
         filenames["bundle_zip"] = bundle
     artifacts = {key: f"{generation}/{name}" for key, name in filenames.items()}
@@ -317,8 +322,9 @@ class ProjectStore:
     """Atomic, revision-checked, lock-safe, TOCTOU-protected filesystem store for `SongProject` & `StyleDNA`."""
 
     def __init__(self, projects_dir: str | Path | None = None, *, bind_root: bool = False) -> None:
-        self.projects_dir = Path(os.path.abspath(projects_dir or DEFAULT_PROJECTS_DIR))
-        control = Path(os.environ.get("MUSEWISH_CONTROL_DIR") or (DEFAULT_WORKSPACE_ROOT / ".musewish-control"))
+        default_projects = Path(os.environ.get("MUSEWISH_PROJECTS_DIR") or (resolve_data_root(DEFAULT_WORKSPACE_ROOT) / "projects"))
+        self.projects_dir = Path(os.path.abspath(projects_dir or default_projects))
+        control = Path(os.environ.get("MUSEWISH_CONTROL_DIR") or (resolve_data_root(DEFAULT_WORKSPACE_ROOT) / ".musewish-control"))
         fingerprint = hashlib.sha256(os.path.normcase(str(self.projects_dir)).encode("utf-8")).hexdigest()
         self.control_dir = Path(os.path.abspath(control)) / fingerprint
         if self.control_dir.is_relative_to(self.projects_dir):
@@ -466,6 +472,9 @@ class ProjectStore:
     def prepared_stage(self, project: SongProject, area: str):
         lease = self._submit(self._project_request("prepare", project))
         with ExitStack() as parents:
+            # Retain the shared lock across marker removal and commit handoff.
+            control = parents.enter_context(directory_session(self.control_dir))
+            parents.enter_context(session_lock(control, project.project_id.casefold() + ".stages.lock", shared=True))
             base = parents.enter_context(self.project_session(project.project_id))
             if base.identity != project._directory_identity:
                 raise ValueError("Project directory identity changed before preparation")
@@ -476,6 +485,35 @@ class ProjectStore:
                 yield stage
             finally:
                 stage.close()
+
+    def recover_orphan_stages(self) -> int:
+        """Drop abandoned render/export stages, skipping live projects on other servers."""
+        removed = 0
+        with self.root_session() as root, directory_session(self.control_dir) as control:
+            for pid in root.names():
+                if not _PROJECT_ID_RE.fullmatch(pid):
+                    continue
+                try:
+                    with (session_lock(control, pid.casefold() + ".stages.lock", timeout=0),
+                          self.project_session(pid, stable=True) as project,
+                          open_session_file(project, "project.json")):
+                        for area in ("audio", "export"):
+                            try:
+                                with project.directory((area,)) as parent:
+                                    for name in parent.names():
+                                        if not re.fullmatch(r"\.stage_[0-9a-f]{32}", name):
+                                            continue
+                                        with parent.directory((name,)) as stage:
+                                            identity = stage.identity
+                                            with session_lock(stage, ".stage.active", timeout=0):
+                                                pass
+                                        parent.remove(name, expected=identity, recursive=True)
+                                        removed += 1
+                            except (OSError, ValueError):
+                                continue
+                except (OSError, ValueError):
+                    continue
+        return removed
 
     def write_upload_bytes(self, project_id: str, filename: str, data: bytes, *, expected_directory=None) -> Path:
         clean = Path(filename).name
@@ -556,14 +594,19 @@ class ProjectStore:
         *,
         expected_revision: int | None = None,
         allow_unlock_ids: set[str] | None = None,
+        history_action: str | None = None,
+        summary: str = "",
     ) -> SongProject:
         validate_blueprint_strict(project.blueprint)
         revision = project.revision if expected_revision is None else int(expected_revision)
         if revision < 1 or not project.instance_id:
             raise ValueError("Project save requires a loaded project instance and revision")
+        if revision != project.revision:
+            raise RevisionConflictError(project.project_id, revision, project.revision)
         result = self._submit(self._project_request(
             "save", project, revision=revision,
-            project=project.to_dict(), unlock=sorted(allow_unlock_ids or ()),
+            project=project.to_dict(), unlock=sorted(allow_unlock_ids or ()), history_action=history_action,
+            summary=summary[:240],
         ))
         saved = self._project_result(result)
         project.__dict__.update(saved.__dict__)

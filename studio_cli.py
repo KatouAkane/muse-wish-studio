@@ -13,7 +13,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+import urllib.error
+import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any
@@ -39,9 +42,11 @@ from studio_core.export import (
     export_project_bundle,
     verify_render_credential,
 )
+from studio_core.live_director import apply_director_action
 from studio_core.lyric_style_linter import lint_lyrics_lines
 from studio_core.model_router import MultiModelRouter
-from studio_core.models import SectionSpec, SongProject, StyleDNA
+from studio_core.models import TIME_SIGNATURES, SectionSpec, SongProject, StyleDNA
+from studio_core.pack_loader import DEFAULT_PACKS_DIR, validate_pack_files
 from studio_core.style_learner import (
     aggregate_artist_persona,
     check_melody_originality,
@@ -92,10 +97,15 @@ def _resolve_committed_audio_dir(store: ProjectStore, project: SongProject) -> P
 def _render_project_local(
     store: ProjectStore,
     project: SongProject,
-    engine_mode: str = "symbolic_whitebox",
+    engine_mode: str | None = None,
     sample_rate: int = DEFAULT_SAMPLE_RATE,
 ) -> tuple[dict[str, Any], dict[str, Any], SongProject]:
     router = AudioEngineRouter(workspace_root=DEFAULT_WORKSPACE_ROOT)
+    engine_mode = engine_mode or project.engine_mode or "symbolic_whitebox"
+    if engine_mode != "symbolic_whitebox":
+        # The sidebar must commit the same verified dry generation as Web DAW.
+        from backend.app import _render_and_attach
+        return _render_and_attach(store,router,project,engine_mode,sample_rate,False,False,True)
     bp_hash = compute_blueprint_hash(project.blueprint)
     base_rev = int(project.revision)
     active_variant = project.active_variant or "A"
@@ -121,6 +131,7 @@ def _render_project_local(
             scope="audio",
             generation_id=gen_id,
             active_variant=active_variant,
+            provenance=render_res,
         )
         audio_cred["generation_dir"] = gen_rel_dir
         audio_cred["source_revision"] = base_rev
@@ -199,6 +210,9 @@ def _export_project_local(
         export_res["generation_id"] = gen_id
         export_res["master_wav"] = str(final_gen_dir / "master.wav")
         export_res["midi_path"] = str(final_gen_dir / "song.mid")
+        export_res["musicxml_path"] = str(final_gen_dir / "score.musicxml")
+        export_res["lrc_path"] = str(final_gen_dir / "lyrics.lrc")
+        export_res["provenance_json"] = str(final_gen_dir / "COMMERCIAL_PROVENANCE.json")
         export_res["lead_sheet_html"] = str(final_gen_dir / "lead_sheet.html")
         export_res["lyric_card_html"] = str(final_gen_dir / "lyric_card.html")
         export_res["blueprint_json"] = str(final_gen_dir / "blueprint.json")
@@ -227,6 +241,17 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_validate_pack(args: argparse.Namespace) -> int:
+    source = Path(args.packs_dir or DEFAULT_PACKS_DIR)
+    target = args.path or args.pack
+    if target:
+        source = Path(target) if Path(target).exists() or target.endswith(".json") else source / f"{target}.musepack.json"
+    report = validate_pack_files(source)
+    lines = [f"{row['file']}  " + ("OK" if row["passed"] else " / ".join(row["errors"])) for row in report["packs"]]
+    _emit(report, args.json, lines or [f"未找到曲风包 {source}"])
+    return 0 if report["passed"] else 2
+
+
 def _cmd_wish(args: argparse.Namespace) -> int:
     store = ProjectStore(args.projects_dir)
     packs_dir = args.packs_dir or str(DEFAULT_WORKSPACE_ROOT / "packs")
@@ -251,6 +276,10 @@ def _cmd_wish(args: argparse.Namespace) -> int:
             variant_key="A",
             style_dna=style_dna,
             packs_dir=packs_dir,
+            form_preset=args.form,
+            target_duration_seconds=args.duration,
+            time_sig=args.time_sig,
+            lyrics_draft=args.lyrics_draft,
         )
         variants = {"A": primary_bp}
     else:
@@ -264,13 +293,13 @@ def _cmd_wish(args: argparse.Namespace) -> int:
             game_loop_mode=args.game_loop,
             style_dna=style_dna,
             packs_dir=packs_dir,
+            form_preset=args.form,
+            target_duration_seconds=args.duration,
+            time_sig=args.time_sig,
+            lyrics_draft=args.lyrics_draft,
+            bpm_override=args.bpm,
+            key_override=args.key,
         )
-        if args.bpm or args.key:
-            for vbp in variants.values():
-                if args.bpm:
-                    vbp.bpm = args.bpm
-                if args.key:
-                    vbp.key_root = args.key
         primary_bp = variants["A"]
 
     orig_report = None
@@ -598,6 +627,137 @@ def _cmd_projects(args: argparse.Namespace) -> int:
 
 
 
+def _cmd_director(args: argparse.Namespace) -> int:
+    """Drives the live `:8765` Web DAW over HTTP+SSE (or offline ProjectStore fallback) from Left-Chat `agy`."""
+    studio_url = (args.studio_url or os.environ.get("MUSEWISH_STUDIO_URL", "http://127.0.0.1:8765")).rstrip("/")
+    using_default_store = args.projects_dir is None
+
+    if args.action == "undo":
+        if using_default_store:
+            try:
+                req = urllib.request.Request(
+                    f"{studio_url}/api/projects/{args.project}/undo",
+                    data=b"{}",
+                    headers={"Content-Type": "application/json", "Connection": "close"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=15.0) as resp:
+                    res = json.loads(resp.read().decode("utf-8"))
+                    _emit(res, args.json, f"[Director Undo] {res.get('undone_summary')}")
+                    return 0
+            except Exception as exc:
+                print(f"[ERROR] Live undo requires active :8765 Studio server ({exc}).", file=sys.stderr)
+                return 1
+
+    payload: dict[str, Any] = {
+        "project_id": args.project,
+        "action": "playwright" if args.theme or args.hook or args.rhyme else args.action,
+        "auto_audition": not args.no_audition,
+        "auto_render": bool(args.render),
+        "sample_rate": int(args.sample_rate),
+        "source": "agy_copilot",
+    }
+    for key, val in (
+        ("themes", dict(t.split("=",1) for t in args.theme) if args.theme else None),
+        ("rhyme",args.rhyme),
+        ("hook",[int(n) for n in args.hook.split(",")] if args.hook else None),
+        ("comping_style", args.comping_style),
+        ("technique", args.technique),
+        ("instruction", args.instruction),
+        ("track_name", args.track),
+        ("instrument", args.instrument),
+        ("role", args.role),
+        ("label", args.label),
+        ("gain_db", args.gain_db),
+        ("pan", args.pan),
+        ("mute", True if args.mute else (False if args.unmute else None)),
+        ("section_id", args.section),
+        ("after_section_id", args.after_section),
+        ("kind", args.kind),
+        ("bars", args.bars),
+        ("energy", args.energy),
+        ("key_offset_semitones", args.key_offset),
+        ("key_offset_delta", args.key_delta),
+        ("direction", args.direction),
+        ("form_preset", args.form),
+        ("target_duration_seconds", args.duration),
+        ("focus_tab", args.tab),
+        ("summary", args.summary),
+    ):
+        if val is not None:
+            payload[key] = val
+    if args.lyrics is not None:
+        payload["lyrics_lines"] = [x.strip() for x in args.lyrics.split("|") if x.strip()]
+    if args.chords is not None:
+        payload["chord_symbols"] = [x.strip() for x in args.chords.split(",") if x.strip()]
+
+    if using_default_store:
+        try:
+            req = urllib.request.Request(
+                f"{studio_url}/api/director",
+                data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                headers={"Content-Type": "application/json", "Connection": "close"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=90.0) as resp:
+                res = json.loads(resp.read().decode("utf-8"))
+                _emit(
+                    {
+                        "mode": "live_sse_http",
+                        "project_id": res["project_id"],
+                        "modified": res["modified"],
+                        "summary": res["summary"],
+                        "undo_depth": res["undo_depth"],
+                        "tracks_count": len(res["project"]["blueprint"]["tracks_mix"]),
+                        "total_bars": res["project"]["blueprint"]["total_bars"],
+                        "duration_seconds": res["project"]["blueprint"]["duration_seconds"],
+                    },
+                    args.json,
+                    f"[Director Live :8765] {res['summary']} (project={res['project_id']}, undo_depth={res['undo_depth']})",
+                )
+                return 0
+        except urllib.error.HTTPError as http_err:
+            err_body = http_err.read().decode("utf-8", errors="replace")
+            print(f"[ERROR] Director HTTP {http_err.code}: {err_body}", file=sys.stderr)
+            return 1
+        except Exception:
+            pass
+
+    store = ProjectStore(args.projects_dir)
+    packs_dir = args.packs_dir or str(DEFAULT_WORKSPACE_ROOT / "packs")
+    pid = args.project
+    if pid.lower() == "active":
+        listed = store.list_projects()
+        if not listed:
+            print("[ERROR] No saved projects found.", file=sys.stderr)
+            return 2
+        pid = str(listed[0]["project_id"])
+    proj = store.get_project(pid)
+    if proj is None:
+        print(f"[ERROR] Project '{pid}' not found.", file=sys.stderr)
+        return 2
+    updated_bp, rep = apply_director_action(proj.blueprint, payload, packs_dir=packs_dir)
+    if rep.get("modified"):
+        proj.blueprint = updated_bp
+        store.save_project(proj)
+        if args.render:
+            _render_project_local(store, proj, sample_rate=args.sample_rate)
+    _emit(
+        {
+            "mode": "offline_store",
+            "project_id": proj.project_id,
+            "modified": rep.get("modified", False),
+            "summary": rep.get("summary", ""),
+            "tracks_count": len(proj.blueprint.tracks_mix),
+            "total_bars": proj.blueprint.total_bars(),
+            "duration_seconds": proj.blueprint.duration_seconds(),
+        },
+        args.json,
+        f"[Director Offline] {rep.get('summary', '')} (project={proj.project_id})",
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     root_common = argparse.ArgumentParser(add_help=False)
     root_common.add_argument("--projects-dir", default=None, help=f"Override projects directory (default: {DEFAULT_PROJECTS_DIR})")
@@ -622,6 +782,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--reload", action="store_true")
     p_serve.set_defaults(func=_cmd_serve)
 
+    p_pack = sub.add_parser("validate-pack", parents=[sub_common], help="Validate a pack ID, file or directory (defaults to all packs)")
+    p_pack.add_argument("path", nargs="?")
+    p_pack.add_argument("--pack", help="Pack ID or file")
+    p_pack.set_defaults(func=_cmd_validate_pack)
+
     p_wish = sub.add_parser("wish", parents=[sub_common], help="Compose a new song project from a natural-language wish")
     p_wish.add_argument("wish_text", help="Natural-language song wish")
     p_wish.add_argument("--pack", default=None, help="Explicit pack id (auto-inferred if omitted)")
@@ -630,8 +795,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_wish.add_argument("--mood-x", type=float, default=0.62)
     p_wish.add_argument("--mood-y", type=float, default=0.58)
     p_wish.add_argument("--bpm", type=int, default=None)
+    p_wish.add_argument("--time-sig", choices=TIME_SIGNATURES, default="4/4")
+    p_wish.add_argument("--lyrics-draft", default="", help="Original multiline lyrics with optional [Verse]/[Chorus] headings")
     p_wish.add_argument("--key", default=None)
     p_wish.add_argument("--game-loop", action="store_true")
+    p_wish.add_argument("--form", default=None, choices=["sketch_45s", "standard_3m15s", "epic_5m30s", "game_loop_64b"])
+    p_wish.add_argument("--duration", type=float, default=None, help="Custom target duration in seconds (30..600)")
     p_wish.add_argument("--style-dna", default=None, help="Saved StyleDNA persona id")
     p_wish.add_argument("--no-variants", action="store_true")
     p_wish.add_argument("--project-id", default=None)
@@ -653,7 +822,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_reroll = sub.add_parser("reroll-track", parents=[sub_common], help="Reroll a single track while locking all other tracks")
     p_reroll.add_argument("project_id")
-    p_reroll.add_argument("--track", required=True, choices=["drums", "bass", "chords", "vocal", "melody", "arp"])
+    p_reroll.add_argument("--track", required=True, help="Target track name (e.g. drums, bass, chords, vocal, arp, lead_solo, harmony, strings_pad)")
     p_reroll.add_argument("--section", default=None)
     p_reroll.add_argument("--salt", default=None)
     p_reroll.add_argument("--render", action="store_true")
@@ -674,6 +843,63 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_eng = sub.add_parser("engines", parents=[sub_common], help="Inspect 3-Core Audio Engine & Model Router status")
     p_eng.set_defaults(func=_cmd_engines)
+
+    p_dir = sub.add_parser("director", parents=[sub_common], help="Live Left-Chat -> Right-DAW (:8765) Co-Pilot arrangement & mixer controller")
+    p_dir.add_argument("--project", default="active", help="Project ID or 'active' (auto-targets the song open in :8765)")
+    p_dir.add_argument("--theme",action="append",metavar="SECTION=IMAGE")
+    p_dir.add_argument("--rhyme",help="韵部，例如 an、ang、ou、i")
+    p_dir.add_argument("--hook",help="副歌音程，例如 2,2,-3,5")
+    p_dir.add_argument("--comping-style")
+    p_dir.add_argument("--technique")
+    p_dir.add_argument("--instruction")
+    p_dir.add_argument(
+        "--action",
+        default="performance",
+        choices=[
+            "performance",
+            "playwright",
+            "add_track",
+            "remove_track",
+            "mix_track",
+            "set_instrument",
+            "add_section",
+            "duplicate_section",
+            "remove_section",
+            "move_section",
+            "resize_section",
+            "modulate_section",
+            "change_form",
+            "focus_ui",
+            "undo",
+        ],
+    )
+    p_dir.add_argument("--studio-url", default=None)
+    p_dir.add_argument("--track", default=None, help="Track name")
+    p_dir.add_argument("--instrument", default=None, help="Instrument ID from 54-patch catalog")
+    p_dir.add_argument("--role", default=None, help="Track role (vocal|harmony|lead_solo|chords|rhythm|pad|bass|drums|perc|arp)")
+    p_dir.add_argument("--label", default=None, help="Display label for track or section")
+    p_dir.add_argument("--gain-db", type=float, default=None)
+    p_dir.add_argument("--pan", type=float, default=None)
+    p_dir.add_argument("--mute", action="store_true")
+    p_dir.add_argument("--unmute", action="store_true")
+    p_dir.add_argument("--section", default=None, help="Target section ID")
+    p_dir.add_argument("--after-section", default=None, help="Insert new section after this section ID")
+    p_dir.add_argument("--kind", default=None, help="Section kind (Intro|Verse|PreChorus|Chorus|Interlude|Bridge|Outro)")
+    p_dir.add_argument("--bars", type=int, default=None)
+    p_dir.add_argument("--energy", type=float, default=None)
+    p_dir.add_argument("--key-offset", type=int, default=None, help="Section key transposition in semitones (-6..+6)")
+    p_dir.add_argument("--key-delta", type=int, default=None, help="Relative semitone shift when duplicating a section")
+    p_dir.add_argument("--direction", type=int, default=None, help="-1 to move section earlier, +1 later")
+    p_dir.add_argument("--form", default=None, choices=["sketch_45s", "standard_3m15s", "epic_5m30s", "game_loop_64b"])
+    p_dir.add_argument("--duration", type=float, default=None, help="Target song duration in seconds (30..600)")
+    p_dir.add_argument("--lyrics", default=None, help="Pipe-separated lyric lines ('句1|句2')")
+    p_dir.add_argument("--chords", default=None, help="Comma-separated chord symbols ('Fmaj7,E7,Am7,Gm7')")
+    p_dir.add_argument("--tab", default=None, choices=["structure", "lyrics", "pianoroll", "preview"])
+    p_dir.add_argument("--summary", default=None, help="Human-readable banner message shown on right-hand DAW")
+    p_dir.add_argument("--no-audition", action="store_true", help="Do not trigger auto-audition even if UI toggle is on")
+    p_dir.add_argument("--render", action="store_true", help="Also synthesize WAV + run 4-Gate QA immediately")
+    p_dir.add_argument("--sample-rate", type=int, default=DEFAULT_SAMPLE_RATE)
+    p_dir.set_defaults(func=_cmd_director)
 
     p_proj = sub.add_parser("projects", parents=[sub_common], help="List all saved local projects")
     p_proj.set_defaults(func=_cmd_projects)

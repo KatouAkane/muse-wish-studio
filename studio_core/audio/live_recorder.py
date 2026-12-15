@@ -1,0 +1,143 @@
+"""Non-destructive performance edits inside a prepared generation."""
+from contextvars import ContextVar
+import io
+import math
+import re
+import numpy as np
+import soundfile as sf
+from scipy.signal import resample_poly
+from scipy.ndimage import gaussian_filter1d
+from ..safe_fs import sha256_bytes, open_session_file, write_session_file
+
+pending = ContextVar("live_edit", default=None)
+MAX_AUDIO = 256 << 20
+
+
+def decode(raw, rate):
+    if len(raw)>MAX_AUDIO or not (raw[:4]==b"fLaC" or raw[:4]==b"RIFF" and raw[8:12]==b"WAVE"):
+        raise ValueError("需要 WAV 或 FLAC")
+    if raw[:4]==b"RIFF":
+        from .engine_router import _parse_wav_container_header
+        _parse_wav_container_header(raw,"performance")
+    with sf.SoundFile(io.BytesIO(raw)) as f:
+        if (f.format not in ("WAV","WAVEX","FLAC") or f.channels not in (1,2)
+                or not 8000<=f.samplerate<=192000 or not .02<=f.frames/f.samplerate<=660
+                or f.frames*f.channels>128_000_000):
+            raise ValueError("音频长度、采样率或声道超限")
+        x = f.read(dtype="float32", always_2d=True)
+        if len(x)!=f.frames or not np.isfinite(x).all() or np.max(abs(x))>16:
+            raise ValueError("音频幅度异常")
+        g = math.gcd(rate, f.samplerate)
+        if rate != f.samplerate:
+            x = resample_poly(x, rate//g, f.samplerate//g, axis=0)
+    return np.repeat(x,2,axis=1) if x.shape[1]==1 else x
+
+
+def wav(x, sr):
+    f = io.BytesIO()
+    sf.write(f,x,sr,format="WAV",subtype="FLOAT")
+    return f.getvalue()
+
+
+def window(bp, section, sr, n):
+    if not section:
+        return 0,n
+    pos = 0
+    for sec in bp.sections:
+        end = pos+sec.bars*bp.beats_per_bar()
+        if sec.id == section:
+            if sec.locked:
+                raise ValueError("请先解锁补录段落")
+            return round(pos*60*sr/bp.bpm), min(n,round(end*60*sr/bp.bpm))
+        pos=end
+    raise ValueError("段落不存在")
+
+
+def align(x, ref, sr, offset=0, auto=False, gate=-60):
+    if not -150<=offset<=250 or not -90<=gate<=-25:
+        raise ValueError("延迟或门限越界")
+    step=max(1,round(sr*.005))
+    def levels(y):
+        return np.sqrt(np.mean(y[:len(y)//step*step].reshape(-1,step*2)**2,axis=1))
+    env=levels(x)
+    if auto:
+        from scipy.signal import correlate, correlation_lags
+        a,b=[np.maximum(0,np.diff(v)) for v in (env,levels(ref))]
+        lags=correlation_lags(len(a),len(b))
+        mask=(lags>=-30)&(lags<=50)
+        score=correlate(a,b,method="fft")[mask]
+        if score.max()>.16*np.linalg.norm(a)*np.linalg.norm(b):
+            offset=int(np.clip(offset+lags[mask][score.argmax()]*5,-150,250))
+    # Soft knee, bounded attenuation and look-ahead to keep breaths.
+    from scipy.ndimage import maximum_filter1d
+    gain=.2+.8*np.clip((20*np.log10(maximum_filter1d(env,17)+1e-10)-gate+6)/12,0,1)
+    shaped=gaussian_filter1d(gain,3)
+    y=np.zeros_like(ref)
+    shift=round(sr*offset/1000)
+    a,b=max(0,-shift),min(len(y),len(x)-shift)
+    if b<=a:
+        raise ValueError("延迟超出录音长度")
+    y[a:b]=x[a+shift:b+shift]*np.interp(np.arange(a+shift,b+shift),np.arange(len(env))*step,shaped)[:,None]
+    return y,offset
+
+
+def punch(original, clip, start, sr):
+    y=original.copy()
+    stop=start+len(clip)
+    y[start:stop]=clip
+    n=min(round(.018*sr),len(clip)//2)
+    theta=np.linspace(0,np.pi/2,n)[:,None]
+    for i,t in ((start,theta),(stop-n,theta[::-1])):
+        part=slice(i,i+n)
+        y[part]=original[part]*np.cos(t)+y[part]*np.sin(t)
+    return y
+
+
+def copy_takes(dry, dest, meta, edit):
+    """Carry only referenced content-addressed clips into the new dry owner."""
+    takes=meta.get("takes",{})
+    if edit and edit.get("edges"):
+        meta.setdefault("punch_edges",{})[edit["key"]]=edit["edges"]
+    elif edit and edit.get("key","").endswith(":"):
+        meta["punch_edges"]={k:v for k,v in meta.get("punch_edges",{}).items() if not k.startswith(edit["key"])}
+    if edit and edit.get("clip"):
+        key=edit["key"]
+        takes[key]=[*takes.get(key,[])[-2:],sha256_bytes(edit["clip"])]
+        meta["takes"]=takes
+    new_clip=(edit or {}).get("clip")
+    new_hash=sha256_bytes(new_clip) if new_clip else None
+    for digest in {v for row in takes.values() for v in row}:
+        if not re.fullmatch("[a-f0-9]{64}",digest):
+            raise ValueError("Invalid take")
+        rel="take_"+digest+".wav"
+        raw=new_clip
+        if new_hash!=digest:
+            with open_session_file(dry,rel,max_bytes=512<<20) as f:
+                raw=f.read()
+        if sha256_bytes(raw)!=digest:
+            raise ValueError("Take SHA-256 mismatch")
+        write_session_file(dest,"dry/"+rel,lambda f:f.write(raw))
+
+
+def read_dry(root, cred, track, key="", take=0):
+    from .remix import _source_handles, _read
+    import json
+    with _source_handles(root,cred) as (dry,_,owner):
+        index=_read(dry,"index.json",1<<20)
+        if sha256_bytes(index)!=cred["dry_digest"]:
+            raise ValueError("Dry index changed")
+        meta=json.loads(index)
+        if track not in meta["files"] or not re.fullmatch(r"[\w-]+",track):
+            raise ValueError("未知录音轨")
+        digest=meta["files"][track]
+        name=track+".wav"
+        if take:
+            row=meta.get("takes",{}).get(key,[])
+            if not 1<=take<=len(row) or not re.fullmatch("[a-f0-9]{64}",row[take-1]):
+                raise ValueError("未找到该遍录音")
+            digest=row[take-1]
+            name="take_"+digest+".wav"
+        data=_read(dry,name,512<<20)
+        if sha256_bytes(data)!=digest:
+            raise ValueError("Dry SHA-256 mismatch")
+        return sf.read(io.BytesIO(data),dtype="float32",always_2d=True)[0],meta

@@ -1,0 +1,145 @@
+{
+  "id": "cinematic_orchestral",
+  "name": "渡船离岸 · Cinematic Orchestra",
+  "version": "1.0.0",
+  "license": "MIT",
+  "default_bpm": 88,
+  "bpm_range": [
+    64,
+    128
+  ],
+  "default_key": "D",
+  "scale_mode": "minor",
+  "swing_ratio": 0,
+  "ambience_default": "ocean_wave",
+  "game_loop_default": false,
+  "instruments": {
+    "chords": "silk_strings",
+    "bass": "deep_cello_pulse",
+    "drums": "cinematic_toms",
+    "arp": "pizzicato_strings_arp",
+    "vocal": "ethereal_choir"
+  },
+  "ensemble": [
+    {
+      "name": "harmony",
+      "role": "harmony",
+      "label": "木管和声",
+      "instrument": "intimate_folk",
+      "gain_db": -5,
+      "pan": -0.23,
+      "reverb_send": 0.34
+    },
+    {
+      "name": "lead_solo",
+      "role": "lead_solo",
+      "label": "独奏小提琴",
+      "instrument": "violin_solo",
+      "gain_db": -2.8,
+      "pan": 0.17,
+      "reverb_send": 0.31
+    },
+    {
+      "name": "rhythm",
+      "role": "rhythm",
+      "label": "钢片琴",
+      "instrument": "celesta_harp_arp",
+      "gain_db": -3.8,
+      "pan": 0.32,
+      "reverb_send": 0.2
+    },
+    {
+      "name": "strings_pad",
+      "role": "pad",
+      "label": "铜管长音",
+      "instrument": "synth_brass_80s",
+      "gain_db": -4.5,
+      "pan": -0.31,
+      "reverb_send": 0.38
+    },
+    {
+      "name": "perc_fx",
+      "role": "perc",
+      "label": "镲片",
+      "instrument": "soft_brush_kit",
+      "gain_db": -4,
+      "pan": 0.05,
+      "reverb_send": 0.15
+    }
+  ],
+  "progressions": {
+    "A": [
+      "Dm",
+      "Bbmaj7",
+      "F",
+      "C"
+    ],
+    "B": [
+      "Gm7",
+      "Bb",
+      "F",
+      "A7"
+    ],
+    "C": [
+      "Dm",
+      "C",
+      "Bb",
+      "A7sus4"
+    ]
+  },
+  "drum_patterns": {
+    "Verse": {
+      "kick": [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+      "snare": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "chh": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+      "ohh": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "clap": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "tom": [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+      "rim": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "crash": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    },
+    "Chorus": {
+      "kick": [1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 1, 1, 0],
+      "snare": [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      "chh": [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0],
+      "ohh": [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+      "clap": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "tom": [0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1],
+      "rim": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "crash": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    }
+  },
+  "prompt_tags": "cinematic chamber orchestra, tremolo strings, solo violin, bowed cello ostinato, low toms and suspended brass",
+  "sample_lyrics": {
+    "zh": [
+      "渡船解开最后一道缆",
+      "码头的钟刚过五点半",
+      "你扶着栏杆没有回头",
+      "水面拖出一条白线",
+      "等那座桥退到岸边",
+      "我再把手慢慢放下",
+      "风把围巾吹向身后",
+      "汽笛响过第二遍"
+    ],
+    "ja": [
+      "ふねのロープがほどける",
+      "ごじはんのかねがなる",
+      "てすりをにぎったまま",
+      "しろいなみがのびる",
+      "はしがとおくなるまで",
+      "このてをおろせない",
+      "マフラーがなびく",
+      "ふたつめのきてき"
+    ],
+    "en": [
+      "Last rope off the pier",
+      "Half past five at the quay",
+      "Knuckles on the rail",
+      "White line in the sea",
+      "Wait till the bridge fades",
+      "Let my hand drop down",
+      "Scarf caught in the wind",
+      "Hear the second horn"
+    ]
+  }
+}

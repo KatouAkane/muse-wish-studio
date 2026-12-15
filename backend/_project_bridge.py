@@ -11,7 +11,8 @@ from backend.project_store import ProjectStore, RevisionConflictError
 
 
 def configure_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("action", choices=["bind", "snapshot", "lock", "preview"])
+    parser.add_argument("action", choices=["bind", "snapshot", "lock", "preview","engine"])
+    parser.add_argument("--engine")
     parser.add_argument("--project-id")
     parser.add_argument("--strict", action="store_true")
     parser.add_argument("--section")
@@ -29,6 +30,21 @@ def run(args: argparse.Namespace) -> int:
             payload = {"roots": [(str(volume), file_id) for volume, file_id in store._roots]}
         elif args.action == "snapshot":
             payload = store.console_snapshot(args.project_id, strict=args.strict)
+            from studio_core.audio.engine_router import hardware_gb, recommend_tier
+            from studio_core.providers import provider_status
+            choice = provider_status()["tier"]
+            payload["tier"] = recommend_tier(hardware_gb({})) if choice<0 else choice
+        elif args.action=="engine":
+            from studio_core.audio.engine_router import GREEN_ENGINE_CATALOG, REMOTE
+            from studio_core.providers import provider_status
+            if args.engine not in GREEN_ENGINE_CATALOG and args.engine not in REMOTE:
+                raise ValueError("Unknown engine")
+            if args.engine in REMOTE and not provider_status()["gpu"]["configured"]:
+                raise ValueError("请先在工作台配置远程 GPU")
+            project = store.load_project(args.project_id)
+            project.engine_mode = args.engine
+            store.save_project(project, expected_revision=args.revision,summary="切换引擎")
+            payload = {"engine":args.engine}
         elif args.action == "lock":
             locked = None if args.locked is None else args.locked == "true"
             project = store.toggle_section_lock(args.project_id, args.section, locked, args.revision)

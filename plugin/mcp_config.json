@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "studio": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/server/index.mjs",
+        "--workspace=d:\\ai\\gemini\\Software Engineering\\projects\\muse-wish-studio",
+        "--projects-dir=d:\\ai\\gemini\\音乐\\projects",
+        "--data-dir=${PLUGIN_DATA}"
+      ]
+    }
+  }
+}

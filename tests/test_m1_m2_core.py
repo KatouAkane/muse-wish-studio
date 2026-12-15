@@ -10,6 +10,7 @@ import struct
 import tempfile
 import threading
 import unittest
+from tests.parallel_suite import load_tests
 import zipfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -93,10 +94,10 @@ WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
 
 
 class TestM1PacksModelsAndRouting(unittest.TestCase):
-    def test_six_commercial_packs_and_inference(self) -> None:
+    def test_twelve_commercial_packs_and_inference(self) -> None:
         reg = PackRegistry()
         packs = reg.list_packs()
-        self.assertEqual(len(packs), 6)
+        self.assertEqual(len(packs), 12)
         pack_ids = {p["id"] for p in packs}
         self.assertEqual(
             pack_ids,
@@ -107,6 +108,12 @@ class TestM1PacksModelsAndRouting(unittest.TestCase):
                 "indie_folk_ballad",
                 "jrock_shinkai_sprint",
                 "oriental_pentatonic_rnb",
+                "bossa_jazz_cafe",
+                "lofi_tape_study",
+                "cinematic_orchestral",
+                "neo_cantopop_ballad",
+                "acoustic_fingerstyle",
+                "chiptune_arcade_loop",
             },
         )
         for pid in pack_ids:
@@ -361,7 +368,8 @@ class TestM2OfflineDSPAndVocalGuide(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             res = render_blueprint_to_files(bp_song, tmp, sample_rate=sr)
             self.assertTrue(Path(res["master_wav"]).exists())
-            self.assertEqual(set(res["stem_wavs"].keys()), {"vocal", "chords", "bass", "drums", "arp"})
+            self.assertEqual(set(res["stem_wavs"].keys()), {t.name for t in bp_song.tracks_mix})
+            self.assertTrue({"vocal", "chords", "bass", "drums", "arp"}.issubset(set(res["stem_wavs"].keys())))
 
             dna = extract_style_dna_from_wav(res["master_wav"], persona_name="Test WAV Persona")
             self.assertGreaterEqual(dna.bpm, 68)
@@ -518,7 +526,7 @@ class TestM2MidiExportSuiteAndQAGate(unittest.TestCase):
         raw_mid = build_blueprint_midi_bytes(bp)
         self.assertEqual(raw_mid[:4], b"MThd")
         hdr_len, fmt, ntrks, div = struct.unpack(">IHHH", raw_mid[4:14])
-        self.assertEqual((hdr_len, fmt, ntrks, div), (6, 1, 6, 480))
+        self.assertEqual((hdr_len, fmt, ntrks, div), (6, 1, 1 + len(bp.tracks_mix), 480))
 
         with tempfile.TemporaryDirectory() as tmp:
             mid_file = write_blueprint_midi(bp, Path(tmp) / "test.mid")

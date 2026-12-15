@@ -1,4 +1,4 @@
-"""4-Gate Deterministic Audio, Harmony & Trilingual Prosody QA Gate (MIT Clean-Room).
+"""5-Gate Deterministic Audio, Harmony & Trilingual Prosody QA Gate (MIT Clean-Room).
 
 Gates enforced with 0 LLM tokens:
 - `G1` Anti-Clipping & True Peak Gate: 4x oversampled inter-sample True Peak (`<= -0.5 dBTP`),
@@ -9,10 +9,12 @@ Gates enforced with 0 LLM tokens:
   active bar chord tones (supporting jazz/City Pop secondary dominants) and smooth chord voice leading.
 - `G4` Trilingual Prosody & De-AI Cliché Gate: Zero `P0` banned clichés across `zh`/`ja`/`en`
   and trilingual tone/Mora/stress prosody score `>= 80.0`.
+- G5 checks pitch accuracy, midrange masking, discontinuities and high-frequency energy.
 """
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import math
 from pathlib import Path
@@ -20,11 +22,11 @@ from typing import Any
 
 import numpy as np
 import soundfile as sf
-from scipy import signal
 
-from .audio.offline_synth import rbj_high_shelf_sos, rbj_highpass_sos
+from .audio.mix_math import levels, power_peak, stereo_energy, stereo_filter
+from .audio.offline_synth import canonical_pcm16_info, rbj_high_shelf_sos, rbj_highpass_sos, true_peak_4x
 from .lyric_style_linter import lint_lyrics_lines
-from .models import QAReport, WishBlueprint, compute_blueprint_hash
+from .models import QAReport, WishBlueprint, compute_blueprint_hash, strong_beats
 from .prosody_guard import NOTE_TO_PC, SCALE_SEMITONES, evaluate_and_align_section
 from .wish_composer import parse_chord_symbol
 from .safe_fs import safe_open_read_binary
@@ -34,8 +36,18 @@ def _load_audio_stereo(audio_or_path: str | Path | np.ndarray, sample_rate: int 
     if isinstance(audio_or_path, (str, Path)):
         path = Path(audio_or_path)
         with safe_open_read_binary(path.parent, path.name) as stream:
+            # Fast decode only for a canonical, complete stereo PCM16 file.
+            # Headers with extra chunks or other formats still use libsndfile.
+            fmt = canonical_pcm16_info(stream.read(44))
+            if fmt and fmt[1] <= 64 << 20:
+                rate, size = fmt
+                raw = stream.read(size + 1)
+                if len(raw) == size:
+                    integers = np.frombuffer(raw, dtype="<i2").reshape(-1, 2)
+                    return np.multiply(integers, 1.0 / 32768, dtype=np.float64), rate
+            stream.seek(0)
             arr, sr = sf.read(stream, always_2d=True)
-        return arr.astype(np.float64), int(sr)
+        return arr.astype(np.float64, copy=False), int(sr)
     arr = np.asarray(audio_or_path, dtype=np.float64)
     if arr.ndim == 1:
         arr = np.column_stack([arr, arr])
@@ -48,7 +60,8 @@ def evaluate_g1_true_peak(
     max_true_peak_dbtp: float = -0.5,
 ) -> dict[str, Any]:
     """G1: Checks NaN/Inf, DC offset, digital clipping, and 4x oversampled True Peak (`dBTP`)."""
-    if stereo.size == 0 or not np.all(np.isfinite(stereo)):
+    measured = levels(stereo)
+    if measured is None:
         return {
             "passed": False,
             "score": 0.0,
@@ -59,16 +72,11 @@ def evaluate_g1_true_peak(
             "summary": "Audio buffer is empty or contains non-finite NaN/Inf values.",
         }
 
-    abs_s = np.abs(stereo)
-    sample_peak = float(np.max(abs_s))
+    sample_peak, clipped_samples, dc_offset = measured
     sample_peak_db = 20.0 * math.log10(max(sample_peak, 1e-12))
 
-    oversampled = signal.resample_poly(stereo, up=4, down=1, axis=0)
-    true_peak = float(np.max(np.abs(oversampled)))
+    true_peak = true_peak_4x(stereo)
     true_peak_dbtp = 20.0 * math.log10(max(true_peak, 1e-12))
-
-    clipped_samples = int(np.sum(abs_s >= 0.999))
-    dc_offset = float(np.max(np.abs(np.mean(stereo, axis=0))))
 
     passed = (
         true_peak_dbtp <= max_true_peak_dbtp
@@ -112,23 +120,24 @@ def measure_integrated_lufs(stereo: np.ndarray, sr: int) -> float:
     # Stage 2: RLB low-frequency weighting high-pass (38.14 Hz, Q=0.5003)
     hp = rbj_highpass_sos(38.135, 0.5003, sr)
     k_sos = np.vstack([hs, hp])
-    y = signal.sosfilt(k_sos, stereo, axis=0)
-
     block_len = int(round(0.400 * sr))
     hop_len = max(1, int(round(0.100 * sr)))
-    n_total = y.shape[0]
+    n_total = len(stereo)
 
     if n_total < block_len:
+        y = stereo_filter(k_sos, stereo)
         mean_sq = float(np.sum(np.mean(y * y, axis=0)))
         return round(-0.691 + 10.0 * math.log10(max(mean_sq, 1e-12)), 2)
 
-    block_powers: list[float] = []
-    for start in range(0, n_total - block_len + 1, hop_len):
-        seg = y[start : start + block_len]
-        p = float(np.sum(np.mean(seg * seg, axis=0)))
-        block_powers.append(p)
-
-    powers = np.array(block_powers, dtype=np.float64)
+    # Sum each 100 ms hop once for standard rates. The fallback preserves
+    # the exact 400 ms window where rounding to samples is not divisible by four.
+    energy = stereo_energy(k_sos, stereo)
+    if block_len == 4 * hop_len:
+        hops = energy[:n_total // hop_len * hop_len].reshape(-1, hop_len).sum(axis=1)
+        powers = np.convolve(hops, np.ones(4), mode="valid") / block_len
+    else:
+        powers = np.array([energy[i:i + block_len].mean()
+                           for i in range(0, n_total - block_len + 1, hop_len)])
     l_blocks = -0.691 + 10.0 * np.log10(np.maximum(powers, 1e-12))
 
     # BS.1770-4 absolute gate (-70 LKFS) & relative gate (-10 LU)
@@ -161,8 +170,9 @@ def evaluate_g2_loudness_dynamics(
         }
 
     lufs = measure_integrated_lufs(stereo, sr)
-    rms = float(math.sqrt(float(np.mean(stereo * stereo)) + 1e-16))
-    peak = float(np.max(np.abs(stereo)) + 1e-16)
+    power, peak = power_peak(stereo)
+    rms = math.sqrt(power + 1e-16)
+    peak += 1e-16
     rms_dbfs = 20.0 * math.log10(rms)
     peak_dbfs = 20.0 * math.log10(peak)
     crest_db = peak_dbfs - rms_dbfs
@@ -206,7 +216,7 @@ def evaluate_g3_harmonic_alignment(blueprint: WishBlueprint) -> dict[str, Any]:
     root_pc = NOTE_TO_PC.get(blueprint.key_root, 0)
     scale_ivs = SCALE_SEMITONES.get(blueprint.scale_mode, SCALE_SEMITONES["major"])
     scale_pcs = {(root_pc + iv) % 12 for iv in scale_ivs}
-    beats_per_bar = int(blueprint.time_sig.split("/")[0]) if "/" in blueprint.time_sig else 4
+    beats_per_bar = blueprint.beats_per_bar()
 
     total_mel = 0
     in_harm_mel = 0
@@ -220,9 +230,11 @@ def evaluate_g3_harmonic_alignment(blueprint: WishBlueprint) -> dict[str, Any]:
     bass_passing_ok = 0
     voice_leaps: list[float] = []
 
-    strong_beat_positions = (0.0, 2.0) if beats_per_bar >= 4 else (0.0,)
+    strong_beat_positions = strong_beats(blueprint.time_sig)
 
     for sec in blueprint.sections:
+        sec_key_off = int(getattr(sec, "key_offset_semitones", 0))
+        sec_scale_pcs = {(root_pc + sec_key_off + iv) % 12 for iv in scale_ivs}
         chord_pcs_by_bar: dict[int, set[int]] = {}
         prev_voicing: list[int] | None = None
 
@@ -243,7 +255,7 @@ def evaluate_g3_harmonic_alignment(blueprint: WishBlueprint) -> dict[str, Any]:
             bar_i = int(beat // beats_per_bar)
             pc = int(mn.get("pitch", 60)) % 12
             active_chord_pcs = chord_pcs_by_bar.get(bar_i, set())
-            allowed_pcs = scale_pcs | active_chord_pcs
+            allowed_pcs = sec_scale_pcs | active_chord_pcs
 
             total_mel += 1
             if pc in allowed_pcs:
@@ -267,14 +279,14 @@ def evaluate_g3_harmonic_alignment(blueprint: WishBlueprint) -> dict[str, Any]:
             if is_strong:
                 bass_strong_total += 1
                 # Strong-beat bass MUST support active chord tones (fallback to scale if bar has no chord)
-                support_pcs = active_chord_pcs if active_chord_pcs else scale_pcs
+                support_pcs = active_chord_pcs if active_chord_pcs else sec_scale_pcs
                 if pc in support_pcs:
                     bass_strong_ok += 1
                     bass_ok += 1
             else:
                 bass_passing_total += 1
                 # Weak-beat bass allows chord tones or diatonic passing tones
-                if pc in (active_chord_pcs | scale_pcs):
+                if pc in (active_chord_pcs | sec_scale_pcs):
                     bass_passing_ok += 1
                     bass_ok += 1
 
@@ -364,7 +376,6 @@ def evaluate_g4_prosody_and_lyrics(blueprint: WishBlueprint) -> dict[str, Any]:
             "summary": "Vocal project has no lyrics to evaluate (only explicit instrumental mode is exempt).",
         }
 
-    beats_per_bar = int(blueprint.time_sig.split("/")[0]) if "/" in blueprint.time_sig else 4
     lint_res = lint_lyrics_lines(all_lines)
     sec_scores: list[float] = []
     total_conflicts = 0
@@ -386,7 +397,7 @@ def evaluate_g4_prosody_and_lyrics(blueprint: WishBlueprint) -> dict[str, Any]:
         audit = evaluate_and_align_section(
             sec_copy,
             language_mode=blueprint.language_mode,
-            beats_per_bar=beats_per_bar,
+            time_sig=blueprint.time_sig,
             allow_synthetic_fill=False,
         )
         sec_scores.append(float(audit["prosody_score"]))
@@ -458,21 +469,206 @@ def evaluate_g4_prosody_and_lyrics(blueprint: WishBlueprint) -> dict[str, Any]:
     }
 
 
+def measure_vocal_clarity(blueprint, sr, dry_vocal, stems, *, engine_mode: str = "symbolic_whitebox"):
+    """Independent of the master bus. Only verified stems enter this detector."""
+    from .audio.vocal_articulation import estimate_pitch
+    from scipy import fft
+    issues = []
+    cents, margin = None, None
+    base_root_pc = NOTE_TO_PC.get(blueprint.key_root, 0)
+    scale_ivs = SCALE_SEMITONES.get(blueprint.scale_mode, SCALE_SEMITONES["major"])
+    scale_samples = 60.0 * sr / max(40, blueprint.bpm)
+    spans = []
+    sec_bounds = []
+    cursor = 0.0
+    for sec in blueprint.sections:
+        sec_pcs = {(base_root_pc + getattr(sec, "key_offset_semitones", 0) + iv) % 12 for iv in scale_ivs}
+        sec_start = round(cursor * scale_samples)
+        sec_end = round((cursor + sec.bars * blueprint.beats_per_bar()) * scale_samples)
+        sec_bounds.append((sec_start, sec_end, sec_pcs))
+        for tok in sec.lyric_tokens:
+            a = cursor + tok.beat_start
+            spans.append((tok, round(a * scale_samples), round((a + tok.duration_beats) * scale_samples), sec_pcs))
+        cursor += sec.bars * blueprint.beats_per_bar()
+    if not spans:
+        cursor = 0.0
+        for sec in blueprint.sections:
+            sec_pcs = {(base_root_pc + getattr(sec, "key_offset_semitones", 0) + iv) % 12 for iv in scale_ivs}
+            for note in sec.melody_notes:
+                start = cursor + note.get("beat", 0)
+                spans.append((note, round(start * scale_samples),
+                              round((start + note.get("duration", .5)) * scale_samples), sec_pcs))
+            cursor += sec.bars * blueprint.beats_per_bar()
+    if dry_vocal is not None and spans and blueprint.vocal_gender != "instrumental":
+        dry = np.asarray(dry_vocal)
+        active = {t.name for t in blueprint.tracks_mix if
+                  (t.solo if any(s.solo for s in blueprint.tracks_mix) else not t.mute)}
+        errors, centers = [], []
+        half = round(.022*sr)
+        decim = max(1, sr // 12000)
+        is_diffusion_vocal = engine_mode in ("ace_step_1_5","remote_gpu")
+
+        def _scale_cents_error(freq_hz: float, pcs: set[int]) -> float:
+            midi_est = 69.0 + 12.0 * math.log2(freq_hz / 440.0)
+            return min(abs(((midi_est - pc + 6.0) % 12.0) - 6.0) * 100.0 for pc in pcs)
+
+        for tok, a, b, sec_pcs in spans:
+            mid = (a+b)//2
+            if mid < half or mid+half > len(dry):
+                continue
+            frame = dry[mid-half:mid+half:decim].astype(float, copy=False)
+            mono_fr = frame.mean(axis=1) if frame.ndim == 2 else frame
+            if is_diffusion_vocal and float(np.sqrt(np.mean(mono_fr * mono_fr))) < 0.0035:
+                continue
+            pitch = estimate_pitch(mono_fr, sr / decim)
+            if pitch:
+                if is_diffusion_vocal:
+                    errors.append(_scale_cents_error(pitch, sec_pcs))
+                else:
+                    target = tok.midi_pitch if hasattr(tok, "midi_pitch") else tok.get("pitch", 60)
+                    errors.append(abs(1200*math.log2(pitch/440)-100*(target-69)))
+                centers.append(mid)
+
+        if is_diffusion_vocal and len(centers) < 3 and len(dry) > half * 4:
+            default_pcs = {(base_root_pc + iv) % 12 for iv in scale_ivs}
+            for probe in np.linspace(half, len(dry) - half - 1, num=min(24, max(4, len(dry) // max(1, half * 4))), dtype=int):
+                frame = dry[probe-half:probe+half:decim].astype(float, copy=False)
+                mono_fr = frame.mean(axis=1) if frame.ndim == 2 else frame
+                if float(np.sqrt(np.mean(mono_fr * mono_fr))) < 0.0035:
+                    continue
+                pitch = estimate_pitch(mono_fr, sr / decim)
+                if pitch:
+                    pcs = next((sp for s0, s1, sp in sec_bounds if s0 <= probe < s1), default_pcs)
+                    errors.append(_scale_cents_error(pitch, pcs))
+                    centers.append(int(probe))
+        if not centers:
+            issues.append("主唱无有效基频")
+        else:
+            cents = round(float(np.median(errors)),1)
+            if cents > 80:
+                issues.append("稳定音偏离旋律")
+            if stems and "vocal" in stems:
+                # Measure the actual post-fader sum, excluding muted channels.
+                half = max(1,round(.01*sr))
+                idx = np.array(centers)[:,None]+np.arange(-half,half)
+                idx = idx[idx[:,-1] < len(stems["vocal"])]
+                def mono(x):
+                    if x.ndim == 1:
+                        return x[idx].astype(float)
+                    return .5*(x[:,0][idx].astype(float)+x[:,1][idx])
+                def band(x):
+                    freq = fft.rfftfreq(half*2,1/sr)
+                    y = fft.rfft(x*np.hanning(half*2),axis=1)
+                    return float(np.sum(abs(y[:,(freq>=1000)&(freq<=3500)])**2))
+                voice = mono(stems["vocal"])
+                if blueprint.tracks_mix and "vocal" not in active:
+                    voice.fill(0)
+                backing = np.zeros_like(voice,dtype=float)
+                for name,x in stems.items():
+                    if name != "vocal" and (not blueprint.tracks_mix or name in active):
+                        backing += mono(x)
+                margin = round(10*math.log10((band(voice)+1e-10)/(band(backing)+1e-10)),1)
+                if margin < -24 or not np.any(voice):
+                    issues.append("主唱静音或被伴奏掩蔽")
+    return cents, margin, issues
+
+
+def evaluate_g5(blueprint, master, sr, dry_vocal=None, stems=None, vocal_analysis=None, *, engine_mode: str = "symbolic_whitebox"):
+    from scipy import fft
+    issues = []
+    if master.ndim == 1:
+        master = np.column_stack((master,master))
+    # Check every boundary in either channel. Use short windows for HF energy.
+    jump = 0.
+    if len(master) > 1:
+        # A legitimate snare transient has neighbouring attack energy.
+        # A discontinuity in a quiet neighbourhood does not.
+        for i in range(0,len(master),131072):
+            diff = master[i+1:i+131073] - master[i:min(i+131072,len(master)-1)]
+            np.abs(diff,out=diff)
+            peak = diff.max(initial=0.)
+            jump = max(peak,jump)
+            if peak <= .5:
+                continue
+            pos, channel = np.unravel_index(diff.argmax(),diff.shape)
+            vicinity = diff[max(0,pos-16):pos+17,channel]
+            if diff[pos,channel] > 1.25 or diff[pos,channel] > 8*np.mean(vicinity):
+                issues.append("拼接爆音")
+                break
+    width = 1024
+    hf = 0.
+    if len(master) >= width and sr >= 20000:
+        blocks = master[:len(master)//width*width].reshape(-1,width,2)[::12]
+        power = abs(fft.rfft(blocks*np.hanning(width)[None,:,None],axis=1))**2
+        hf = float(power[:,int(8500*width/sr):].sum()/(power.sum()+1e-9))
+        if hf > .45:
+            issues.append("高频刺耳")
+    cents, margin, voice_issues = (vocal_analysis.result() if vocal_analysis is not None else
+        measure_vocal_clarity(blueprint, sr, dry_vocal, stems, engine_mode=engine_mode))
+    issues.extend(voice_issues)
+    info = f"音准 {cents if cents is not None else '—'} cent · 清晰度 {margin if margin is not None else '—'} dB"
+    return dict(passed=not issues,score=0 if issues else 100, pitch_error_cents=cents,
+                clarity_db=margin,peak_delta=round(float(jump),5),high_frequency_ratio=round(hf,5),
+                summary=" · ".join(issues+[info]))
+
+
 def run_audio_qa_gate(
     blueprint: WishBlueprint,
     audio_or_wav_path: str | Path | np.ndarray,
     sample_rate: int = 44100,
+    *, dry_vocal=None, stems=None, check_stems=True, vocal_analysis=None, engine_mode: str = "",
 ) -> QAReport:
-    """Executes all 4 deterministic hard gates (`G1`..`G4`) and returns a traceable `QAReport`."""
+    """Executes all 5 deterministic hard gates (`G1`..`G5`) and returns a traceable `QAReport`."""
     stereo, sr = _load_audio_stereo(audio_or_wav_path, sample_rate=sample_rate)
+    acoustic = None
     bp_hash = compute_blueprint_hash(blueprint)
+    resolved_engine = engine_mode or "symbolic_whitebox"
+    if isinstance(audio_or_wav_path, (str, Path)):
+        folder = Path(audio_or_wav_path).parent
+        if (folder / "render_manifest.json").is_file():
+            try:
+                from .safe_fs import safe_read_bytes
+                manifest = json.loads(safe_read_bytes(folder, "render_manifest.json", max_bytes=2 << 20))
+                if not engine_mode:
+                    resolved_engine = str(manifest.get("engine_mode") or "symbolic_whitebox")
+                if resolved_engine in ("ace_step_1_5","remote_gpu") and not manifest.get("stems_split") and not (folder / "dry/vocal.wav").is_file():
+                    check_stems = False
+            except Exception:
+                pass
 
-    g1 = evaluate_g1_true_peak(stereo, sr)
-    g2 = evaluate_g2_loudness_dynamics(stereo, sr)
+    if 262144 <= len(stereo) <= 6000000:
+        # Run both complete gates on the same decoded PCM. Cap peak memory for long songs.
+        with ThreadPoolExecutor(max_workers=2, thread_name_prefix="loudness") as pool:
+            acoustic = pool.submit(evaluate_g5,blueprint,stereo,sr,dry_vocal,stems,vocal_analysis,engine_mode=resolved_engine) if stems or vocal_analysis else None
+            loudness = pool.submit(evaluate_g2_loudness_dynamics, stereo, sr)
+            g1 = evaluate_g1_true_peak(stereo, sr)
+            g2 = loudness.result()
+    else:
+        g1 = evaluate_g1_true_peak(stereo, sr)
+        g2 = evaluate_g2_loudness_dynamics(stereo, sr)
     g3 = evaluate_g3_harmonic_alignment(blueprint)
     g4 = evaluate_g4_prosody_and_lyrics(blueprint)
 
+    if check_stems and isinstance(audio_or_wav_path,(str,Path)) and blueprint.vocal_gender != "instrumental":
+        folder = Path(audio_or_wav_path).parent
+        if (folder/"stems/vocal.wav").is_file():
+            from .safe_fs import safe_read_bytes
+            stems = {}
+            for track in blueprint.tracks_mix:
+                if not (folder/"stems"/(track.name+".wav")).is_file():
+                    continue
+                raw = safe_read_bytes(folder,"stems/"+track.name+".wav",max_bytes=240<<20)
+                if canonical_pcm16_info(raw[:44]):
+                    stems[track.name] = np.frombuffer(raw, dtype="<i2",offset=44).reshape(-1,2)
+            if dry_vocal is None and (folder/"dry/vocal.wav").is_file():
+                dry_vocal = folder/"dry/vocal.wav"
+            if isinstance(dry_vocal,(str,Path)):
+                dry_vocal = _load_audio_stereo(dry_vocal)[0]
+            if dry_vocal is None:
+                dry_vocal = stems.get("vocal")
+    g5 = acoustic.result() if acoustic else evaluate_g5(blueprint,stereo,sr,dry_vocal,stems,vocal_analysis,engine_mode=resolved_engine)
     gates = {
+        "G5_acoustic_clarity": g5,
         "G1_true_peak": g1,
         "G2_loudness_dynamics": g2,
         "G3_harmonic_alignment": g3,
@@ -486,6 +682,7 @@ def run_audio_qa_gate(
         + 0.25 * float(g4["score"]),
         1,
     )
+    overall = round(.8*overall+.2*g5["score"],1)
     passed = all(bool(g["passed"]) for g in gates.values())
 
     warnings: list[str] = []
@@ -500,3 +697,6 @@ def run_audio_qa_gate(
         gates=gates,
         warnings=warnings,
     )
+
+
+evaluate_all_gates = run_audio_qa_gate

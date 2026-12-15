@@ -16,7 +16,7 @@ import json
 import os
 import struct
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 import soundfile as sf
@@ -133,13 +133,13 @@ def build_pull_sheet_report(dna: StyleDNA) -> str:
 
     has_ref_fingerprint = len(dna.reference_melody_intervals) >= 5
     orig_line = (
-        f"- **原创保护机制**：已提取参考音程指纹（{len(dna.reference_melody_intervals)} 步）并激活 5-gram 原创查重护栏，确保『只学配器律动神韵，100% 原创旋律』。\n"
+        f"- **原创保护机制**：已提取参考音程指纹（{len(dna.reference_melody_intervals)} 步）并激活 5-gram 原创查重护栏。检测范围限于已提取的主旋律。\n"
         if has_ref_fingerprint
         else "- **原创保护机制**：当前参考源未提取到足够可靠的单音主旋律音程指纹（5-gram 原创查重处于『未评估 / 证据不足』状态）；建议补充 MIDI 或清唱主旋律参考以启用完整 5-gram 旋律查重。\n"
     )
 
     return (
-        f"### 🧬 编曲拉片解析报告：{dna.name}\n\n"
+        f"### 编曲拉片解析报告：{dna.name}\n\n"
         f"- **核心速度与律动指纹**：`{dna.bpm} BPM` · 摇摆度 `{int(dna.swing_ratio * 100)}%` · {groove_desc}（律动密度 `{dna.groove_density}`）\n"
         f"- **调式与和声色彩**：`{dna.key_root} {dna.scale_mode}` · 和声丰满度 `{dna.harmonic_complexity}`\n"
         f"- **推荐致敬和弦套路（已转调）**：`{chords_str}`\n"
@@ -154,7 +154,8 @@ MAX_STYLE_CHANNELS = 8
 MAX_STYLE_DECODED_SAMPLES = 9_000_000
 
 
-def extract_style_dna_from_wav(wav_path: str | Path, persona_name: str | None = None) -> StyleDNA:
+def extract_style_dna_from_wav(wav_path: str | Path, persona_name: str | None = None,
+                               *, transcribe: Callable[[Path], dict] | None = None) -> StyleDNA:
     path = Path(wav_path)
     with safe_open_read_binary(path.parent, path.name) as audio, sf.SoundFile(audio, "r") as snd:
         sr = int(snd.samplerate)
@@ -227,6 +228,15 @@ def extract_style_dna_from_wav(wav_path: str | Path, persona_name: str | None = 
         energy_curve=energy_curve,
         tags=[f"{bpm}BPM", f"{key_root}_{scale_mode}", "audio_dna"],
     )
+    if transcribe and path.suffix.lower() == ".wav":
+        analysis = transcribe(path)
+        fingerprint = analysis.get("reference_melody_intervals", [])
+        if (analysis.get("degraded") is False and isinstance(fingerprint, list)
+                and 5 <= len(fingerprint) <= 4096 and all(type(v) is int and abs(v) <= 127 for v in fingerprint)):
+            dna.reference_melody_intervals = fingerprint
+            dna.tags.append("demucs_v4_basic_pitch_onnx")
+        else:
+            dna.tags.append("insufficient_melody_evidence")
     dna.pull_sheet_markdown = build_pull_sheet_report(dna)
     return dna
 
@@ -429,19 +439,13 @@ def check_melody_originality(
     hits = sum(1 for ng in gen_ngrams if ng in ref_ngrams)
     overlap_ratio = round(hits / max(1, len(gen_ngrams)), 3)
 
-    # Longest contiguous matching interval run
+    # Compute the longest common contiguous run in bounded memory. Repeated
+    # motifs from a long transcription must not trigger cubic comparisons.
     max_run = 0
-    for i in range(len(gen_intervals)):
-        for j in range(len(reference_intervals)):
-            run = 0
-            while (
-                i + run < len(gen_intervals)
-                and j + run < len(reference_intervals)
-                and gen_intervals[i + run] == reference_intervals[j + run]
-            ):
-                run += 1
-            if run > max_run:
-                max_run = run
+    row = [0] * (len(reference_intervals) + 1)
+    for interval in gen_intervals:
+        row = [0] + [row[j] + 1 if interval == ref else 0 for j, ref in enumerate(reference_intervals)]
+        max_run = max(max_run, max(row))
 
     passed = overlap_ratio < 0.20 and max_run < 6
     return {

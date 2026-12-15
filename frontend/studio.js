@@ -36,10 +36,10 @@
       generateWishBtn: "许愿成曲 A/B/C",
       xyMoodTitle: "XY 情绪触控板",
       variantsTitle: "A / B / C 盲盒变体对比",
-      styleDnaTitle: "🧬 曲风学习 & 编曲拉片",
+      styleDnaTitle: "曲风学习 & 编曲拉片",
       personaNamePlaceholder: "人格命名(可选)",
       styleDropHint: "拖入或点击上传 .wav / .mid 参考轨（支持多轨融合）",
-      humTitle: "🎙️ 麦克风录哼唱成曲",
+      humTitle: "麦克风录哼唱成曲",
       humReady: "就绪",
       humRecording: "录音中…",
       humRecStart: "开始哼唱录音",
@@ -50,26 +50,26 @@
       tabPianoRoll: "钢琴卷帘 · 简谱 · 鼓机",
       tabPreview: "简谱与黑胶歌词卡",
       chordClickTip: "点击任意和弦积木毫秒级琶音试听 · 可锁定段落保护或发起局部再许愿",
-      prosodyAuditBtn: "🔍 仅体检",
-      prosodyFixBtn: "🩹 一键修倒字 / 对齐咬合",
+      prosodyAuditBtn: "仅体检",
+      prosodyFixBtn: "一键修倒字 / 对齐咬合",
       prosodyTokensTitle: "逐字四声 / 日语 Mora / 英语重音咬合轨（点击音节实时试听音高）",
       lyricLinesTitle: "分句编辑与单句精修重写",
       applyLyricsBtn: "同步歌词并重评",
       layerMelody: "主旋律",
       layerBass: "低音 Bass",
       layerArp: "琶音 Arp",
-      playSectionBtn: "▶ 试听本段",
+      playSectionBtn: "试听本段",
       pianoRollHint: "左键空白处添音 · 拖拽移动音高/拍位 · 拖右缘调时值 · 右键/双击删音 · 点击左侧琴键试音",
       musePatternTitle: "MusePattern 简谱微语法双向同步",
       dslToNotesBtn: "简谱 → 卷帘",
       notesToDslBtn: "卷帘 → 简谱",
       dslCheat: "语法：1-7 音级 · #/b 升降 · +/- 八度 · _ 八分 · = 十六分 · - 延音 · 0 休止 · | 小节线",
       drumMatrixTitle: "16 步硬件鼓机矩阵（点击即响）",
-      rerollDrumsBtn: "🎲 重抽鼓型",
+      rerollDrumsBtn: "重抽鼓型",
       previewTip: "实时预览 A4 可打印简谱与 33⅓ RPM 旋转黑胶动态歌词卡，导出后可独立分享或打印",
-      printLeadBtn: "🖨️ 打印 / 新窗打开简谱",
-      openVinylBtn: "💿 打开独立黑胶卡",
-      copyTagsBtn: "📋 复制引擎标签",
+      printLeadBtn: "打印 A4",
+      openVinylBtn: "打开独立黑胶卡",
+      copyTagsBtn: "复制引擎标签",
       leadSheetPreviewTitle: "A4 简谱与和弦总谱预览",
       vinylCardTitle: "33⅓ RPM 旋转黑胶动态歌词卡",
       renderQaBtn: "渲染 + 质检",
@@ -77,32 +77,32 @@
       gateG2: "响度",
       gateG3: "调内和声",
       gateG4: "三语禁词",
-      qaIdleHint: "点击「渲染 + 质检」运行 Core 1/2 音频合成与 4 项确定性硬门禁",
+      qaIdleHint: "点击「渲染 + 质检」运行 Core 1/2 音频合成与 5 项确定性硬门禁",
       plusModalDesc: "导出严卡拍数/重音/禁词约束的 JSON 工单，复制到 ChatGPT Plus (GPT-6.2 Sol Medium 填英文词 / High 算爵士替代和弦)，再将返回 JSON 粘贴导入直接回写时间轴。",
       plusTargetSec: "目标段落",
       plusTaskMode: "协同任务模式",
-      plusExportBtn: "📤 生成协同工单",
-      plusCopyBtn: "📋 复制 Prompt",
+      plusExportBtn: "生成协同工单",
+      plusCopyBtn: "复制 Prompt",
       plusImportLabel: "粘贴 ChatGPT Plus 返回的 JSON Patch（需含 sections 数组）",
-      plusImportBtn: "📥 导入补丁并过 0-Token 咬合门禁",
+      plusImportBtn: "导入补丁并过 0-Token 咬合门禁",
       rewishInstLabel: "定向微调指令",
       rewishEnergyDelta: "能量增量",
       rewishChordsLabel: "指定和弦(逗号分隔，可选)",
       rewishLyricsLabel: "替换本段歌词(每行一句，留空保持原词)",
       cancelBtn: "取消",
-      confirmRewishBtn: "✨ 执行局部再许愿",
+      confirmRewishBtn: "执行局部再许愿",
       preferEdgeTts: "Core 1 导唱优先启用 edge-tts（关闭则使用 100% 离线多语共振峰歌唱合成）",
       refreshBtn: "刷新探针",
-      reExportBtn: "📦 重新打包导出",
+      reExportBtn: "重新打包导出",
       closeBtn: "关闭",
-      lockOn: "🔒 已锁定",
-      lockOff: "🔓 锁定",
-      localRewishBtn: "✨ 局部再许愿",
-      rerollTrackBtn: "🎲 重抽",
-      rewriteLineBtn: "✨ 重写",
+      lockOn: "已锁定",
+      lockOff: "锁定",
+      localRewishBtn: "局部再许愿",
+      rerollTrackBtn: "重抽",
+      rewriteLineBtn: "重写",
       auditionBtn: "试听",
       allSectionsOpt: "全部段落 (All Sections)",
-      autoPackOpt: "✨ 自动匹配 (Auto)",
+      autoPackOpt: "自动匹配 (Auto)",
       noPersonaOpt: "— 不绑定风格人格 —",
       xyLabels: { tl: "深沉 · 推进", tr: "闪耀 · 疾走", bl: "静谧 · 暗涌", br: "清透 · 舒展" },
       volLabel: "音量",
@@ -112,13 +112,35 @@
       revLabel: "混响",
       duckLabel: "闪避",
       emptyLyricsHint: "本段为纯器乐呼吸段落（可在下方添加歌词行或切换至主歌/副歌）",
-      conflictModalTitle: "⚠️ 保存冲突处理 (HTTP 409)",
+      conflictModalTitle: "保存冲突处理 (HTTP 409)",
       conflictChooseAllLocal: "冲突项全选本地",
       conflictChooseAllServer: "冲突项全选服务端",
       conflictRefreshBtn: "刷新服务端最新版",
       conflictDiscardLocalBtn: "放弃本地编辑并加载最新版",
       conflictLaterBtn: "稍后处理（保留本地草稿）",
       conflictApplyBtn: "合并并提交新修订",
+      freeVramBtn: "释放 AI 模型显存",
+      gpuIdleLabel: "空闲自动释放",
+      gpuIdleOff: "常驻不卸载 (0s)",
+      gpuOfflineHint: "本地 :8019 GPU 推理服务未启动（Core 1 零显存白盒合成随时可用）",
+      gpuModelEmpty: "未驻留模型（显存已释放）",
+      instSwitchLabel: "切换轨道音色",
+      aiVramLabel: "AI 模型显存",
+      toggleDockBtn: "收起许愿台",
+      expandDockBtn: "展开许愿台",
+      autoAuditionBtn: "改完试听",
+      copilotBadge: "agy 实时联动",
+      copilotUndoBtn: "一键撤回",
+      formPresetLabel: "曲式与篇幅",
+      formStandard: "标准商业单曲 (~3:15 · 11段)",
+      formEpic: "史诗叙事长曲 (~5:30 · 双Solo升调)",
+      formSketch: "灵感速写 (~0:50 · 4段)",
+      formGameLoop: "游戏无缝循环 (64小节 · 4阶段)",
+      customDurLabel: "自定义秒数(最高600s)",
+      addSectionBtn: "新增段落",
+      expandEpicBtn: "扩写5分半史诗曲式",
+      addTrackBtn: "添加乐器轨",
+      coverStrengthLabel: "ACE-Step 白盒母带引导强度(Cover):",
     },
     ja: {
       brandTitle: "音願工房",
@@ -145,10 +167,10 @@
       generateWishBtn: "ウィッシュ生成 A/B/C",
       xyMoodTitle: "XY ムードタッチパッド",
       variantsTitle: "A / B / C バリアント聴き比べ",
-      styleDnaTitle: "🧬 スタイルDNA学習 & 分析",
+      styleDnaTitle: "スタイルDNA学習 & 分析",
       personaNamePlaceholder: "ペルソナ名(任意)",
       styleDropHint: ".wav / .mid 参照ファイルをドロップまたは選択",
-      humTitle: "🎙️ 鼻歌マイク録音から作曲",
+      humTitle: "鼻歌マイク録音から作曲",
       humReady: "待機中",
       humRecording: "録音中…",
       humRecStart: "鼻歌を録音開始",
@@ -159,26 +181,26 @@
       tabPianoRoll: "ピアノロール・簡譜・ドラム",
       tabPreview: "A4譜面 & レコード歌詞カード",
       chordClickTip: "コードブロックをクリックで即アルペジオ試聴・ロック保護・部分リウィッシュ対応",
-      prosodyAuditBtn: "🔍 韻律チェック",
-      prosodyFixBtn: "🩹 ワンクリック韻律補正",
+      prosodyAuditBtn: "韻律チェック",
+      prosodyFixBtn: "ワンクリック韻律補正",
       prosodyTokensTitle: "声調 / 日本語モーラ / 英語強勢トラック（タップで音高試聴）",
       lyricLinesTitle: "ライン編集 & 1行ピンポイント再構成",
       applyLyricsBtn: "歌詞を反映して再評価",
       layerMelody: "メロディ",
       layerBass: "ベース",
       layerArp: "アルペジオ",
-      playSectionBtn: "▶ セクション試聴",
+      playSectionBtn: "セクション試聴",
       pianoRollHint: "クリックで追加・ドラッグ移動・右端ドラッグで長さ調整・右クリック/Wクリック削除",
       musePatternTitle: "MusePattern 簡譜DSL双方向同期",
       dslToNotesBtn: "簡譜 → ノート",
       notesToDslBtn: "ノート → 簡譜",
       dslCheat: "記法：1-7 音度・#/b 臨時・+/- オクターブ・_ 8分・= 16分・- 延音・0 休符・| 小節",
       drumMatrixTitle: "16ステップ ドラムマシン（クリック即発音）",
-      rerollDrumsBtn: "🎲 ドラム再抽選",
+      rerollDrumsBtn: "ドラム再抽選",
       previewTip: "A4印刷用リードシートと33⅓ RPM回転レコード歌詞カードをリアルタイムプレビュー",
-      printLeadBtn: "🖨️ 譜面を印刷 / 開く",
-      openVinylBtn: "💿 歌詞カードを開く",
-      copyTagsBtn: "📋 タグをコピー",
+      printLeadBtn: "譜面を印刷 / 開く",
+      openVinylBtn: "歌詞カードを開く",
+      copyTagsBtn: "タグをコピー",
       leadSheetPreviewTitle: "A4 簡譜・コードリードシート",
       vinylCardTitle: "33⅓ RPM 回転バイナル歌詞カード",
       renderQaBtn: "レンダー + QA",
@@ -186,32 +208,32 @@
       gateG2: "ラウドネス",
       gateG3: "和声整合",
       gateG4: "韻律/禁句",
-      qaIdleHint: "「レンダー + QA」でCore 1/2音声出力と4項目品質ゲートを実行します",
+      qaIdleHint: "「レンダー + QA」でCore 1/2音声出力と5項目品質ゲートを実行します",
       plusModalDesc: "拍数・モーラ制約付きJSONワークオーダーを出力し、ChatGPT Plusで仕上げたJSONパッチを直接タイムラインへ戻せます。",
       plusTargetSec: "対象セクション",
       plusTaskMode: "協創タスクモード",
-      plusExportBtn: "📤 ワークオーダー生成",
-      plusCopyBtn: "📋 プロンプト複製",
+      plusExportBtn: "ワークオーダー生成",
+      plusCopyBtn: "プロンプト複製",
       plusImportLabel: "ChatGPT Plus から返された JSON Patch を貼り付け",
-      plusImportBtn: "📥 パッチ取込 & 韻律検査",
+      plusImportBtn: "パッチ取込 & 韻律検査",
       rewishInstLabel: "部分修正の指示",
       rewishEnergyDelta: "エネルギー変化",
       rewishChordsLabel: "コード指定(カンマ区切り・任意)",
       rewishLyricsLabel: "歌詞を上書き(1行ごと・空欄で維持)",
       cancelBtn: "キャンセル",
-      confirmRewishBtn: "✨ 部分リウィッシュ実行",
+      confirmRewishBtn: "部分リウィッシュ実行",
       preferEdgeTts: "Core 1 ガイド歌唱で edge-tts を優先（オフ時は100%オフライン合成）",
       refreshBtn: "再探査",
-      reExportBtn: "📦 再エクスポート",
+      reExportBtn: "再エクスポート",
       closeBtn: "閉じる",
-      lockOn: "🔒 ロック中",
-      lockOff: "🔓 ロック",
-      localRewishBtn: "✨ 部分再願",
-      rerollTrackBtn: "🎲 再抽選",
-      rewriteLineBtn: "✨ 書き直し",
+      lockOn: "ロック中",
+      lockOff: "ロック",
+      localRewishBtn: "部分再願",
+      rerollTrackBtn: "再抽選",
+      rewriteLineBtn: "書き直し",
       auditionBtn: "試聴",
       allSectionsOpt: "全セクション (All)",
-      autoPackOpt: "✨ 自動判定 (Auto)",
+      autoPackOpt: "自動判定 (Auto)",
       noPersonaOpt: "— ペルソナ未設定 —",
       xyLabels: { tl: "ディープ・疾走", tr: "ブライト・高揚", bl: "静謐・陰影", br: "透明・チル" },
       volLabel: "音量",
@@ -221,13 +243,35 @@
       revLabel: "残響",
       duckLabel: "ダック",
       emptyLyricsHint: "インストゥルメンタル区間です（下のエディタから歌詞行を追加できます）",
-      conflictModalTitle: "⚠️ 保存競合の解決 (HTTP 409)",
+      conflictModalTitle: "保存競合の解決 (HTTP 409)",
       conflictChooseAllLocal: "競合をすべてローカル優先",
       conflictChooseAllServer: "競合をすべてサーバー優先",
       conflictRefreshBtn: "最新状態を再読込",
       conflictDiscardLocalBtn: "ローカル編集を破棄して最新版を読込",
       conflictLaterBtn: "後で処理（下書きを保持）",
       conflictApplyBtn: "マージして新リビジョンを保存",
+      freeVramBtn: "VRAMを解放",
+      gpuIdleLabel: "自動アンロード",
+      gpuIdleOff: "常駐維持 (0s)",
+      gpuOfflineHint: "ローカル :8019 GPUワーカー未起動（Core 1 ホワイトボックス音源は常時利用可能）",
+      gpuModelEmpty: "常駐モデルなし（解放済み）",
+      instSwitchLabel: "音色を切替",
+      aiVramLabel: "AIモデルVRAM",
+      toggleDockBtn: "ウィッシュ台を隠す",
+      expandDockBtn: "ウィッシュ台を開く",
+      autoAuditionBtn: "自動試聴",
+      copilotBadge: "agy ライブ連動",
+      copilotUndoBtn: "元に戻す",
+      formPresetLabel: "曲構成・長さ",
+      formStandard: "標準シングル (~3:15 · 11段)",
+      formEpic: "叙事詩ロング (~5:30 · Wソロ転調)",
+      formSketch: "スケッチ (~0:50 · 4段)",
+      formGameLoop: "ゲームループ (64小節 · 4段階)",
+      customDurLabel: "秒数指定 (最大600s)",
+      addSectionBtn: "セクション追加",
+      expandEpicBtn: "5分半構成へ拡張",
+      addTrackBtn: "楽器トラック追加",
+      coverStrengthLabel: "ACE-Step ガイド強度(Cover):",
     },
     en: {
       brandTitle: "MuseWish Studio",
@@ -254,10 +298,10 @@
       generateWishBtn: "Generate A/B/C",
       xyMoodTitle: "XY Mood Touchpad",
       variantsTitle: "A / B / C Blind-Box Variants",
-      styleDnaTitle: "🧬 Style DNA & Pull-Sheet",
+      styleDnaTitle: "Style DNA & Pull-Sheet",
       personaNamePlaceholder: "Persona name (opt)",
       styleDropHint: "Drop or click to upload .wav / .mid references (multi-track persona)",
-      humTitle: "🎙️ Mic Hum-to-Song Alchemy",
+      humTitle: "Mic Hum-to-Song Alchemy",
       humReady: "Ready",
       humRecording: "Recording…",
       humRecStart: "Record Hum",
@@ -268,26 +312,26 @@
       tabPianoRoll: "Piano Roll · DSL · Drums",
       tabPreview: "Lead Sheet & Vinyl Card",
       chordClickTip: "Click any chord block for instant arpeggio · Lock sections or trigger Local Re-Wish",
-      prosodyAuditBtn: "🔍 Audit Only",
-      prosodyFixBtn: "🩹 Auto-Fix Prosody",
+      prosodyAuditBtn: "Audit Only",
+      prosodyFixBtn: "Auto-Fix Prosody",
       prosodyTokensTitle: "Tone / Mora / Lexical Stress Ribbon (click syllable to audition pitch)",
       lyricLinesTitle: "Line Editor & Single-Line Rewrite",
       applyLyricsBtn: "Sync & Re-Audit",
       layerMelody: "Melody",
       layerBass: "Bass",
       layerArp: "Arp",
-      playSectionBtn: "▶ Audition Section",
+      playSectionBtn: "Audition Section",
       pianoRollHint: "Click to add · Drag to move · Drag right edge to resize · Right-click/Dbl-click delete · Click keys",
       musePatternTitle: "MusePattern Jianpu DSL Bi-Directional Sync",
       dslToNotesBtn: "DSL → Roll",
       notesToDslBtn: "Roll → DSL",
       dslCheat: "Syntax: 1-7 degree · #/b acc · +/- octave · _ 8th · = 16th · - tie · 0 rest · | barline",
       drumMatrixTitle: "16-Step Drum Machine Matrix (Instant Trigger)",
-      rerollDrumsBtn: "🎲 Reroll Drums",
+      rerollDrumsBtn: "Reroll Drums",
       previewTip: "Live preview of A4 printable Lead Sheet & 33⅓ RPM Obsidian Vinyl Lyric Card",
-      printLeadBtn: "🖨️ Print / Open Lead Sheet",
-      openVinylBtn: "💿 Open Vinyl Card",
-      copyTagsBtn: "📋 Copy Prompt Tags",
+      printLeadBtn: "Print / Open Lead Sheet",
+      openVinylBtn: "Open Vinyl Card",
+      copyTagsBtn: "Copy Prompt Tags",
       leadSheetPreviewTitle: "A4 Numbered Jianpu & Chord Lead Sheet",
       vinylCardTitle: "33⅓ RPM Rotating Vinyl Lyric Card",
       renderQaBtn: "Render + QA",
@@ -295,32 +339,32 @@
       gateG2: "Loudness",
       gateG3: "Harmony",
       gateG4: "Prosody",
-      qaIdleHint: "Click 'Render + QA' to synthesize Core 1/2 audio and run 4 deterministic gates",
+      qaIdleHint: "Click 'Render + QA' to synthesize Core 1/2 audio and run 5 deterministic gates",
       plusModalDesc: "Export a beat-accurate JSON work order for ChatGPT Plus (GPT-6.2 Sol Medium lyrics / High jazz voicing), then paste the JSON patch straight back onto the timeline.",
       plusTargetSec: "Target Section",
       plusTaskMode: "Co-Producer Task",
-      plusExportBtn: "📤 Export Work Order",
-      plusCopyBtn: "📋 Copy Prompt",
+      plusExportBtn: "Export Work Order",
+      plusCopyBtn: "Copy Prompt",
       plusImportLabel: "Paste JSON Patch returned by ChatGPT Plus (`sections` array)",
-      plusImportBtn: "📥 Import Patch & Run Prosody Gate",
+      plusImportBtn: "Import Patch & Run Prosody Gate",
       rewishInstLabel: "Localized Re-Wish Instruction",
       rewishEnergyDelta: "Energy Delta",
       rewishChordsLabel: "Custom Chords (comma-separated, opt)",
       rewishLyricsLabel: "Override Lyrics (one line per row, optional)",
       cancelBtn: "Cancel",
-      confirmRewishBtn: "✨ Apply Local Re-Wish",
+      confirmRewishBtn: "Apply Local Re-Wish",
       preferEdgeTts: "Prefer edge-tts for Core 1 guide vocal (off = 100% offline formant synth)",
       refreshBtn: "Probe Engines",
-      reExportBtn: "📦 Re-Export Bundle",
+      reExportBtn: "Re-Export Bundle",
       closeBtn: "Close",
-      lockOn: "🔒 Locked",
-      lockOff: "🔓 Lock",
-      localRewishBtn: "✨ Re-Wish",
-      rerollTrackBtn: "🎲 Reroll",
-      rewriteLineBtn: "✨ Rewrite",
+      lockOn: "Locked",
+      lockOff: "Lock",
+      localRewishBtn: "Re-Wish",
+      rerollTrackBtn: "Reroll",
+      rewriteLineBtn: "Rewrite",
       auditionBtn: "Play",
       allSectionsOpt: "All Sections",
-      autoPackOpt: "✨ Auto-Match Pack",
+      autoPackOpt: "Auto-Match Pack",
       noPersonaOpt: "— No Style Persona —",
       xyLabels: { tl: "Dark · Driving", tr: "Bright · Driving", bl: "Deep · Calm", br: "Airy · Intimate" },
       volLabel: "Gain",
@@ -330,13 +374,35 @@
       revLabel: "Rev",
       duckLabel: "Duck",
       emptyLyricsHint: "Instrumental breathing section (add lyric lines below or select Verse/Chorus)",
-      conflictModalTitle: "⚠️ Save Conflict Resolution (HTTP 409)",
+      conflictModalTitle: "Save Conflict Resolution (HTTP 409)",
       conflictChooseAllLocal: "Keep Local for All Conflicts",
       conflictChooseAllServer: "Keep Server for All Conflicts",
       conflictRefreshBtn: "Refresh Server Latest",
       conflictDiscardLocalBtn: "Discard Local & Load Latest",
       conflictLaterBtn: "Resolve Later (Keep Draft)",
       conflictApplyBtn: "Merge & Save New Revision",
+      freeVramBtn: "Free GPU VRAM",
+      gpuIdleLabel: "Idle Auto-Unload",
+      gpuIdleOff: "Keep Resident (0s)",
+      gpuOfflineHint: "Local :8019 GPU worker offline (Core 1 0-VRAM white-box synth is always ready)",
+      gpuModelEmpty: "None (VRAM Freed)",
+      instSwitchLabel: "Select Track Instrument",
+      aiVramLabel: "AI Model VRAM",
+      toggleDockBtn: "Hide Wish Dock",
+      expandDockBtn: "Show Wish Dock",
+      autoAuditionBtn: "Auto-Audition",
+      copilotBadge: "agy Live Co-Pilot",
+      copilotUndoBtn: "Undo",
+      formPresetLabel: "Song Form & Length",
+      formStandard: "Standard Single (~3:15 · 11 Secs)",
+      formEpic: "Epic Long-Form (~5:30 · Dual Solo + Lift)",
+      formSketch: "Quick Sketch (~0:50 · 4 Secs)",
+      formGameLoop: "Game Seamless Loop (64 Bars · 4 Stages)",
+      customDurLabel: "Custom Duration (30-600s)",
+      addSectionBtn: "Add Section",
+      expandEpicBtn: "Expand to 5:30 Epic",
+      addTrackBtn: "Add Track",
+      coverStrengthLabel: "ACE-Step White-Box Guide (Cover):",
     },
   };
 
@@ -392,9 +458,10 @@
 
   function formatTimecode(globalBeat) {
     const b = Math.max(0, Number(globalBeat || 0));
-    const bar = Math.floor(b / 4) + 1;
-    const beatInBar = Math.floor(b % 4) + 1;
-    const step = Math.floor((b * 4) % 4) + 1;
+    const bar = Math.floor(b / barLength()) + 1;
+    const compound = getBlueprint()?.time_sig === "6/8";
+    const beatInBar = Math.floor((b % barLength()) * (compound ? 2 : 1)) + 1;
+    const step = Math.floor((b * 4) % (compound ? 2 : 4)) + 1;
     return `${String(bar).padStart(2, "0")}:${beatInBar}:${step}`;
   }
 
@@ -650,15 +717,22 @@
       game_loop_mode: false,
       ambience_texture: "vinyl_breeze",
       style_dna_id: "",
+      form_preset: "standard_3m15s",
+      cover_strength: 0.68,
       total_bars: 12,
       duration_seconds: 26.67,
       sections: baseSections,
       tracks_mix: [
-        { name: "vocal", label: "主唱 / 主旋律 (Lead)", instrument: "airy_pop", gain_db: 1.2, pan: 0.0, mute: false, solo: false, eq_low_db: 0.0, eq_mid_db: 0.0, eq_high_db: 1.5, reverb_send: 0.26, sidechain_duck: 0.0 },
-        { name: "chords", label: "和声铺底 (Chords)", instrument: "rhodes_ep", gain_db: -2.0, pan: -0.15, mute: false, solo: false, eq_low_db: 0.0, eq_mid_db: 0.5, eq_high_db: 0.0, reverb_send: 0.3, sidechain_duck: 0.28 },
-        { name: "bass", label: "低音律动 (Bass)", instrument: "funky_bass", gain_db: -1.0, pan: 0.0, mute: false, solo: false, eq_low_db: 2.0, eq_mid_db: 0.0, eq_high_db: 0.0, reverb_send: 0.05, sidechain_duck: 0.35 },
-        { name: "drums", label: "鼓组节拍 (Drums)", instrument: "retro_linn", gain_db: 0.0, pan: 0.0, mute: false, solo: false, eq_low_db: 1.2, eq_mid_db: 0.0, eq_high_db: 1.0, reverb_send: 0.12, sidechain_duck: 0.0 },
-        { name: "arp", label: "琶音与氛围 (Arp & Air)", instrument: "brass_bell_arp", gain_db: -4.5, pan: 0.22, mute: false, solo: false, eq_low_db: 0.0, eq_mid_db: 0.0, eq_high_db: 2.0, reverb_send: 0.38, sidechain_duck: 0.22 },
+        { name: "vocal", role: "vocal", label: "主唱 / 主旋律 (Lead)", instrument: "airy_pop", gain_db: 1.2, pan: 0.0, mute: false, solo: false, eq_low_db: 0.0, eq_mid_db: 0.0, eq_high_db: 1.5, reverb_send: 0.26, sidechain_duck: 0.0 },
+        { name: "harmony", role: "harmony", label: "副歌和声叠唱 (Harmony)", instrument: "ethereal_choir", gain_db: -4.2, pan: 0.16, mute: false, solo: false, eq_low_db: -1.5, eq_mid_db: 0.0, eq_high_db: 2.0, reverb_send: 0.36, sidechain_duck: 0.12 },
+        { name: "lead_solo", role: "lead_solo", label: "华彩独奏 / 萨克斯 (Solo)", instrument: "alto_sax_lead", gain_db: -1.5, pan: -0.14, mute: false, solo: false, eq_low_db: 0.0, eq_mid_db: 1.2, eq_high_db: 1.2, reverb_send: 0.32, sidechain_duck: 0.08 },
+        { name: "chords", role: "chords", label: "和声铺底 (Rhodes EP)", instrument: "rhodes_ep", gain_db: -2.0, pan: -0.18, mute: false, solo: false, eq_low_db: 0.0, eq_mid_db: 0.5, eq_high_db: 0.0, reverb_send: 0.3, sidechain_duck: 0.28 },
+        { name: "rhythm", role: "rhythm", label: "律动清音吉他 (Clean Guitar)", instrument: "clean_jazz_guitar", gain_db: -3.2, pan: 0.24, mute: false, solo: false, eq_low_db: -1.0, eq_mid_db: 1.0, eq_high_db: 1.2, reverb_send: 0.22, sidechain_duck: 0.22 },
+        { name: "strings_pad", role: "pad", label: "辉煌铜管与弦乐铺底 (Brass/Strings)", instrument: "synth_brass_80s", gain_db: -4.6, pan: -0.22, mute: false, solo: false, eq_low_db: 0.0, eq_mid_db: 0.4, eq_high_db: 1.4, reverb_send: 0.4, sidechain_duck: 0.3 },
+        { name: "bass", role: "bass", label: "击勾电贝斯 (Slap Bass)", instrument: "funky_bass", gain_db: -1.0, pan: 0.0, mute: false, solo: false, eq_low_db: 2.0, eq_mid_db: 0.0, eq_high_db: 0.0, reverb_send: 0.05, sidechain_duck: 0.35 },
+        { name: "drums", role: "drums", label: "昭和复古鼓机 (Drums)", instrument: "retro_linn", gain_db: 0.0, pan: 0.0, mute: false, solo: false, eq_low_db: 1.2, eq_mid_db: 0.0, eq_high_db: 1.0, reverb_send: 0.12, sidechain_duck: 0.0 },
+        { name: "perc_fx", role: "perc", label: "色彩打击与过门 (Perc & Fill)", instrument: "gated_80s_drums", gain_db: -4.8, pan: 0.12, mute: false, solo: false, eq_low_db: -1.0, eq_mid_db: 0.0, eq_high_db: 1.8, reverb_send: 0.24, sidechain_duck: 0.0 },
+        { name: "arp", role: "arp", label: "铜管铃音琶音 (Arp & Air)", instrument: "brass_bell_arp", gain_db: -4.5, pan: 0.26, mute: false, solo: false, eq_low_db: 0.0, eq_mid_db: 0.0, eq_high_db: 2.0, reverb_send: 0.38, sidechain_duck: 0.22 },
       ],
       prompt_tags_export: "1980s Japanese City Pop, Rhodes electric piano, slap bass groove, maj7 and dom7 chords, warm analog tape, seaside evening breeze, 108 BPM, F major",
       provenance: { sandbox_preview: true },
@@ -710,6 +784,11 @@
     activeTab: "structure",
     rollLayer: "melody_notes",
     preferEdgeTts: false,
+    autoAudition: true,
+    dockCollapsed: false,
+    undoDepth: 0,
+    lastCopilotSummary: "",
+    instrumentCatalog: null,
     lyricLint: { passed: true, score: 100, p0_count: 0, p1_count: 0, issues: [] },
     lastStyleDna: null,
     lastHumMotif: null,
@@ -721,6 +800,8 @@
       language_mode: "zh",
       vocal_gender: "female",
       ambience_texture: "vinyl_breeze",
+      form_preset: "standard_3m15s",
+      target_duration_seconds: null,
       mood_x: 0.62,
       mood_y: 0.58,
       style_dna_id: "",
@@ -738,6 +819,185 @@
       activeChordSymbol: "",
     },
   };
+
+  const BUILTIN_INSTRUMENT_CATALOG = {
+    vocal: [
+      { id: "airy_pop", label_zh: "空气流行导唱 (Airy Pop)", label_ja: "エアリーポップ (Airy Pop)", label_en: "Airy Pop Vocal" },
+      { id: "warm_rnb", label_zh: "丝滑 R&B 灵魂导唱 (Warm R&B)", label_ja: "ウォーム R&B (Warm R&B)", label_en: "Warm R&B Soul Vocal" },
+      { id: "clear_energetic", label_zh: "青春摇滚高燃主音 (Energetic Lead)", label_ja: "疾走ロックリード (Energetic Lead)", label_en: "Energetic Rock Lead" },
+      { id: "dreamy_synthpop", label_zh: "迷幻合成流行主音 (Dreamy Synth)", label_ja: "ドリーミーシンス (Dreamy Synth)", label_en: "Dreamy Synthpop Lead" },
+      { id: "intimate_folk", label_zh: "温暖木笛 / 民谣导唱 (Folk Flute)", label_ja: "フォーク木管フルート (Folk Flute)", label_en: "Intimate Folk & Wooden Flute" },
+      { id: "ethereal_choir", label_zh: "空灵圣咏合唱 (Ethereal Choir)", label_ja: "幻想クワイア合唱 (Ethereal Choir)", label_en: "Ethereal Choir Ensemble" },
+      { id: "alto_sax_lead", label_zh: "午夜萨克斯独奏 (Alto Sax)", label_ja: "ミッドナイト・アルトサックス (Alto Sax)", label_en: "Midnight Alto Saxophone" },
+      { id: "violin_solo", label_zh: "独奏小提琴 (Solo Violin)", label_ja: "ソロ・ヴァイオリン (Solo Violin)", label_en: "Expressive Solo Violin" },
+      { id: "erhu_lead", label_zh: "江南二胡独奏 (Chinese Erhu)", label_ja: "二胡ソロ (Erhu)", label_en: "Traditional Erhu Solo" },
+      { id: "dizi_bamboo_flute", label_zh: "东方竹笛 / 尺八 (Bamboo Dizi)", label_ja: "竹笛・尺八 (Bamboo Flute)", label_en: "Oriental Bamboo Dizi Flute" },
+      { id: "muted_trumpet_lead", label_zh: "爵士弱音小号 (Muted Trumpet)", label_ja: "ミュート・トランペット (Muted Trumpet)", label_en: "Jazz Harmon Muted Trumpet" },
+    ],
+    chords: [
+      { id: "rhodes_ep", label_zh: "昭和 Rhodes 电钢琴 (Rhodes EP)", label_ja: "昭和 Rhodes エレピ (Rhodes EP)", label_en: "1984 Rhodes Electric Piano" },
+      { id: "electric_piano", label_zh: "晶莹 FM 电钢琴 (DX7 Glassy EP)", label_ja: "FM クリスタルエレピ (DX7 EP)", label_en: "FM DX7 Crystalline EP" },
+      { id: "warm_piano", label_zh: "温暖三角钢琴 (Warm Grand Piano)", label_ja: "ウォーム・グランドピアノ (Grand Piano)", label_en: "Warm Acoustic Grand Piano" },
+      { id: "bright_piano_guitar", label_zh: "摇滚亮钢琴叠清音吉他 (Piano + Guitar)", label_ja: "ブライトピアノ＆ギター (Piano + Guitar)", label_en: "Bright Rock Piano & Rhythm Guitar" },
+      { id: "acoustic_guitar_pad", label_zh: "民谣钢弦木吉他扫弦 (Steel Guitar)", label_ja: "アコースティックギター (Steel Guitar)", label_en: "Strummed Steel Acoustic Guitar" },
+      { id: "clean_jazz_guitar", label_zh: "爵士空心清音电吉他 (Clean Jazz Guitar)", label_ja: "クリーン・ジャズギター (Clean Jazz Guitar)", label_en: "Clean Hollow-Body Jazz Guitar" },
+      { id: "overdrive_rock_guitar", label_zh: "青春过载摇滚电吉他 (Overdrive Guitar)", label_ja: "オーバードライブ・ロックギター (OD Guitar)", label_en: "Crunchy Overdriven Rock Guitar" },
+      { id: "silk_strings", label_zh: "交响丝绒弦乐群 (Symphonic Strings)", label_ja: "シンフォニック・ストリングス (Strings)", label_en: "Lush Symphonic Strings" },
+      { id: "analog_saw_pad", label_zh: "复古模拟锯齿垫音 (Analog Saw Pad)", label_ja: "アナログ・ソーパッド (Analog Saw Pad)", label_en: "Vintage Analog Polysynth Pad" },
+      { id: "hammond_jazz_organ", label_zh: "灵魂拉杆旋转风琴 (Hammond B3 Organ)", label_ja: "ハモンド B3 オルガン (Hammond B3)", label_en: "Hammond B3 Rotary Organ" },
+      { id: "synth_brass_80s", label_zh: "80s 辉煌合成铜管 (80s Synth Brass)", label_ja: "80s シンセブラス (Synth Brass)", label_en: "1980s Analog Synth Brass" },
+      { id: "accordion_musette", label_zh: "法式街角手风琴 (Musette Accordion)", label_ja: "ミュゼット・アコーディオン (Accordion)", label_en: "French Musette Accordion" },
+    ],
+    bass: [
+      { id: "funky_bass", label_zh: "律动击勾电贝斯 (Funky Slap Bass)", label_ja: "ファンキー・スラップベース (Slap Bass)", label_en: "Funky Slap Electric Bass" },
+      { id: "driving_pick_bass", label_zh: "摇滚拨片电贝斯 (Driving Pick Bass)", label_ja: "ドライビング・ピックベース (Pick Bass)", label_en: "Driving Picked Rock Bass" },
+      { id: "fretless_mwah_bass", label_zh: "无品歌唱电贝斯 (Fretless Bass)", label_ja: "フレットレス・ベース (Fretless Bass)", label_en: "Expressive Fretless Bass" },
+      { id: "warm_upright_bass", label_zh: "原声爵士木贝斯 (Acoustic Upright)", label_ja: "ウッドベース (Acoustic Upright)", label_en: "Warm Plucked Upright Bass" },
+      { id: "deep_cello_pulse", label_zh: "影视大提琴低音部 (Bowed Cello Bass)", label_ja: "チェロ低音パルス (Bowed Cello)", label_en: "Deep Bowed Cello Pulse" },
+      { id: "rolling_synth_bass", label_zh: "复古滚动合成贝斯 (Analog Synth Bass)", label_ja: "アナログ・シンセベース (Synth Bass)", label_en: "Rolling Analog Synth Bass" },
+      { id: "smooth_sub_bass", label_zh: "丝滑 R&B 超低音 (Smooth Sub Bass)", label_ja: "スムース・サブベース (Sub Bass)", label_en: "Smooth R&B Sine Sub Bass" },
+      { id: "glide_808_bass", label_zh: "现代 808 冲击低音 (808 Punch Sub)", label_ja: "808 グライドサブベース (808 Sub)", label_en: "Punchy 808 Glide Bass" },
+      { id: "reese_neuro_bass", label_zh: "暗涌宽声场合成低音 (Reese Bass)", label_ja: "リース・ベース (Reese Bass)", label_en: "Wide Detuned Reese Bass" },
+      { id: "acid_303_bass", label_zh: "迷幻酸性共振贝斯 (Acid 303 Bass)", label_ja: "アシッド 303 ベース (Acid 303)", label_en: "Squelchy Acid 303 Bass" },
+    ],
+    drums: [
+      { id: "retro_linn", label_zh: "昭和 1984 复古鼓机 (Retro LinnDrum)", label_ja: "昭和 1984 リンドラム (Retro LinnDrum)", label_en: "1984 Retro LinnDrum Kit" },
+      { id: "gated_80s_drums", label_zh: "合成波门限混响大鼓 (80s Gated Kit)", label_ja: "80s ゲートリバーブドラム (Gated Kit)", label_en: "80s Gated Reverb Drum Kit" },
+      { id: "rnb_pocket", label_zh: "丝滑 R&B 口袋律动鼓 (Neo-Soul Pocket)", label_ja: "ネオソウル R&B ドラム (R&B Pocket)", label_en: "Neo-Soul R&B Pocket Kit" },
+      { id: "tight_rock_kit", label_zh: "疾走青春原声摇滚鼓 (Tight J-Rock Kit)", label_ja: "タイト・ロックドラム (J-Rock Kit)", label_en: "Tight Acoustic J-Rock Kit" },
+      { id: "soft_brush_kit", label_zh: "温暖民谣爵士刷子鼓 (Soft Brush Kit)", label_ja: "ソフト・ブラシドラム (Brush Kit)", label_en: "Warm Acoustic Brush Drum Kit" },
+      { id: "cinematic_toms", label_zh: "史诗影视战鼓与嗵鼓群 (Cinematic Toms)", label_ja: "シネマティック大太鼓＆タム (Cinematic Toms)", label_en: "Cinematic Taiko & Orchestral Toms" },
+      { id: "tr808_trap_kit", label_zh: "现代 TR-808 电子鼓组 (Modern TR-808)", label_ja: "モダン TR-808 キット (Modern 808)", label_en: "Modern TR-808 Electronic Kit" },
+      { id: "chiptune_arcade_kit", label_zh: "红白机 8-Bit 街机噪声鼓 (8-Bit Arcade)", label_ja: "8-Bit アーケードドラム (Chiptune Kit)", label_en: "8-Bit Chiptune Arcade Kit" },
+    ],
+    arp: [
+      { id: "brass_bell_arp", label_zh: "昭和铜管铃音琶音 (FM Brass Bell)", label_ja: "FM ブラスベル (FM Brass Bell)", label_en: "FM Brass-Bell Arpeggio" },
+      { id: "celesta_harp_arp", label_zh: "星辉钢片琴与竖琴 (Celesta & Harp)", label_ja: "チェレスタ＆ハープ (Celesta & Harp)", label_en: "Celesta & Concert Harp" },
+      { id: "sparkle_bell_arp", label_zh: "晶莹爵士颤音琴 (Vibraphone)", label_ja: "ヴィブラフォン (Vibraphone)", label_en: "Sparkling Jazz Vibraphone" },
+      { id: "cyber_pulse_arp", label_zh: "赛博脉冲方波琶音 (Cyber Pulse)", label_ja: "サイバーパルス (Cyber Pulse)", label_en: "Cyberpunk PWM Pulse Arp" },
+      { id: "supersaw_trance_arp", label_zh: "宽声场青春超锯齿琶音 (Supersaw Pluck)", label_ja: "スーパーソー・プラック (Supersaw)", label_en: "Wide Stereo Supersaw Pluck" },
+      { id: "fingerstyle_pluck", label_zh: "温暖尼龙弦指弹吉他 (Nylon Fingerstyle)", label_ja: "ナイロン弦指弾きギター (Nylon Pluck)", label_en: "Nylon Fingerstyle Guitar" },
+      { id: "silk_pluck", label_zh: "东方古筝清越泛音 (Chinese Guzheng)", label_ja: "中国古箏プラック (Guzheng)", label_en: "Chinese Guzheng Plucked Zither" },
+      { id: "pipa_jade_pluck", label_zh: "珠落玉盘琵琶点拨 (Chinese Pipa)", label_ja: "琵琶プラック (Chinese Pipa)", label_en: "Chinese Pipa Plucked Lute" },
+      { id: "koto_sakura_pluck", label_zh: "和风十三弦筝 (Japanese Koto)", label_ja: "十三絃箏 (Japanese Koto)", label_en: "Japanese 13-String Koto" },
+      { id: "kalimba_thumb_arp", label_zh: "治愈拇指琴 / 八音盒 (Kalimba & Music Box)", label_ja: "カリンバ＆オルゴール (Kalimba)", label_en: "Kalimba Thumb Piano & Music Box" },
+      { id: "marimba_wood_arp", label_zh: "玫瑰木马林巴木琴 (Rosewood Marimba)", label_ja: "ローズウッド・マリンバ (Marimba)", label_en: "Warm Rosewood Marimba" },
+      { id: "pizzicato_strings_arp", label_zh: "室内乐俏皮弦乐拨奏 (Pizzicato Strings)", label_ja: "ピッツィカート弦楽 (Pizzicato)", label_en: "Chamber Pizzicato Strings" },
+      { id: "chiptune_8bit_arp", label_zh: "复古红白机 8-Bit 芯片琶音 (8-Bit Chiptune)", label_ja: "8-Bit チップチューン (8-Bit Arp)", label_en: "Retro 8-Bit Chiptune Pulse" },
+    ],
+  };
+
+  const CANONICAL_CORE_TRACKS = new Set(["vocal", "chords", "bass", "drums", "arp"]);
+  const MAX_MIXER_TRACKS = 24;
+
+  function inferTrackRoleJs(trackName, explicitRole = "") {
+    const validRoles = new Set(["vocal", "harmony", "lead_solo", "chords", "rhythm", "pad", "bass", "drums", "perc", "arp", "custom"]);
+    if (explicitRole && validRoles.has(explicitRole)) return explicitRole;
+    const low = String(trackName || "").toLowerCase();
+    if (low === "vocal" || low.includes("vocal")) return "vocal";
+    if (low.includes("harm") || low.includes("choir")) return "harmony";
+    if (low.includes("solo") || low.includes("lead") || low.includes("sax") || low.includes("erhu") || low.includes("violin") || low.includes("dizi") || low.includes("trumpet")) return "lead_solo";
+    if (low === "chords" || low.includes("chord") || low.includes("piano") || low.includes("rhodes") || low.includes("organ")) return "chords";
+    if (low.includes("rhythm") || low.includes("guitar")) return "rhythm";
+    if (low.includes("pad") || low.includes("string") || low.includes("brass")) return "pad";
+    if (low === "bass" || low.includes("bass") || low.includes("sub") || low.includes("cello")) return "bass";
+    if (low === "drums" || low.includes("drum") || low.includes("kit")) return "drums";
+    if (low.includes("perc") || low.includes("fx") || low.includes("tom")) return "perc";
+    if (low === "arp" || low.includes("arp") || low.includes("pluck") || low.includes("bell") || low.includes("koto") || low.includes("pipa")) return "arp";
+    return "custom";
+  }
+
+  function _getCatalogPool(groupKey) {
+    const serverTracks = state.instrumentCatalog?.tracks || state.enginesStatus?.instrument_catalog?.tracks || null;
+    if (serverTracks && Array.isArray(serverTracks[groupKey]) && serverTracks[groupKey].length) {
+      return serverTracks[groupKey];
+    }
+    return BUILTIN_INSTRUMENT_CATALOG[groupKey] || [];
+  }
+
+  function getAllCatalogInstrumentsFormatted() {
+    const langKey = state.uiLang === "ja" ? "label_ja" : state.uiLang === "en" ? "label_en" : "label_zh";
+    const seen = new Set();
+    const out = [];
+    for (const groupKey of ["vocal", "chords", "arp", "bass", "drums"]) {
+      for (const item of _getCatalogPool(groupKey)) {
+        if (!item?.id || seen.has(item.id)) continue;
+        seen.add(item.id);
+        out.push({
+          id: item.id,
+          label: item[langKey] || item.label_zh || item.label_en || item.id,
+        });
+      }
+    }
+    return out;
+  }
+
+  function getTrackInstrumentOptions(trackName, currentId, trackRole = "") {
+    const role = inferTrackRoleJs(trackName, trackRole);
+    const poolGroupsByRole = {
+      vocal: ["vocal"],
+      harmony: ["vocal", "chords"],
+      lead_solo: ["vocal", "arp", "chords"],
+      chords: ["chords", "arp"],
+      rhythm: ["chords", "arp"],
+      pad: ["chords", "vocal"],
+      bass: ["bass"],
+      drums: ["drums"],
+      perc: ["drums"],
+      arp: ["arp", "chords"],
+      custom: ["vocal", "chords", "arp", "bass", "drums"],
+    };
+    const groups = poolGroupsByRole[role] || poolGroupsByRole.custom;
+    const langKey = state.uiLang === "ja" ? "label_ja" : state.uiLang === "en" ? "label_en" : "label_zh";
+    const seen = new Set();
+    const out = [];
+    for (const gk of groups) {
+      for (const item of _getCatalogPool(gk)) {
+        if (!item?.id || seen.has(item.id)) continue;
+        seen.add(item.id);
+        out.push({
+          id: item.id,
+          label: item[langKey] || item.label_zh || item.label_en || item.id,
+        });
+      }
+    }
+    if (currentId && !out.some((x) => x.id === currentId)) {
+      out.unshift({ id: currentId, label: currentId });
+    }
+    return out;
+  }
+
+  function auditionTrackInstrument(trackName, instId, trackRole = "") {
+    try {
+      const sec = getActiveSection();
+      const role = inferTrackRoleJs(trackName, trackRole);
+      const busName = trackName || role;
+      if (role === "chords" || role === "rhythm" || role === "pad") {
+        const voicing = sec?.chords?.[0]?.midi_voicing || [60, 64, 67, 71];
+        synth.triggerChord(voicing, 0.95, 90, null, instId, busName);
+      } else if (role === "bass") {
+        const pitch = sec?.bass_notes?.[0]?.pitch || 41;
+        synth.triggerBassNote(pitch, 0.42, 102, null, instId, busName);
+      } else if (role === "arp") {
+        const base = sec?.arp_notes?.[0]?.pitch || 69;
+        const ctx = synth.ensureContext();
+        const now = ctx.currentTime + 0.005;
+        [0, 4, 7].forEach((iv, idx) => synth.triggerArpNote(base + iv, 0.24, 84, now + idx * 0.08, instId, busName));
+      } else if (role === "drums" || role === "perc") {
+        const ctx = synth.ensureContext();
+        const now = ctx.currentTime + 0.005;
+        synth.triggerDrum("kick", 112, now, instId, busName);
+        synth.triggerDrum("snare", 104, now + 0.16, instId, busName);
+        synth.triggerDrum("tom", 96, now + 0.30, instId, busName);
+      } else {
+        const customNotes = sec?.track_notes?.[trackName];
+        const pitch = customNotes?.[0]?.pitch || sec?.melody_notes?.[0]?.pitch || 67;
+        synth.triggerMelodyNote(pitch, 0.46, 98, null, instId, busName);
+      }
+    } catch (_e) {
+      // Ignore WebAudio gesture errors in non-interactive headless harnesses
+    }
+  }
 
   const listeners = new Set();
   function emitChange(reason = "update") {
@@ -767,6 +1027,7 @@
 
   function setBusy(flag) {
     state.busy = Boolean(flag);
+    updateHistoryControls();
     const bar = document.getElementById("top-busy-bar");
     if (bar) bar.hidden = !state.busy;
   }
@@ -867,7 +1128,7 @@
     "mood_y",
     "game_loop_mode",
     "ambience_texture",
-    "engine_mode",
+    "engine_mode", "form_preset", "cover_strength", "time_sig", "master_preset", "automation_lanes", "lora_id", "lora_strength",
   ];
 
   const CONFLICT_FIELD_LABELS = {
@@ -882,7 +1143,7 @@
     mood_y: "情绪 Y (能量)",
     game_loop_mode: "游戏无缝循环",
     ambience_texture: "环境底噪",
-    engine_mode: "音频引擎",
+    engine_mode: "音频引擎", form_preset: "曲式", cover_strength: "引导强度", time_sig: "拍号",
     section_locks: "段落锁定",
     tracks_mix: "混音轨参数",
     sections: "段落乐谱与歌词",
@@ -913,7 +1174,7 @@
 
   function _normalizeScalar(field, val) {
     if (val === undefined || val === null) return null;
-    if (field === "mood_x" || field === "mood_y") {
+    if (field === "mood_x" || field === "mood_y" || field === "cover_strength") {
       const n = Number(val);
       return Number.isFinite(n) ? Number(n.toFixed(2)) : null;
     }
@@ -944,7 +1205,7 @@
       const n = Number(val);
       return Number.isFinite(n) ? n.toFixed(2) : String(val);
     }
-    if (field === "section_locks") return val ? "🔒 已锁定 (Locked)" : "🔓 未锁定 (Unlocked)";
+    if (field === "section_locks") return val ? "已锁定 (Locked)" : "未锁定 (Unlocked)";
     if (field === "tracks_mix") {
       if (Array.isArray(val)) return `${val.length} 条混音轨`;
       if (val && typeof val === "object") {
@@ -965,7 +1226,7 @@
           (acc, steps) => acc + (Array.isArray(steps) ? steps.filter(Boolean).length : 0),
           0
         );
-        return `${val.label || val.id || "section"} (${val.bars || 4}B · 旋律${melN}音 · 鼓点${drumHits} · 歌词${lyrN}行${val.locked ? " · 🔒" : ""})`;
+        return `${val.label || val.id || "section"} (移调 ${Number(val.key_offset_semitones || 0)} · 过门 ${Object.keys(val.drum_fill_grid || {}).length} · 扩展轨 ${Object.keys(val.track_notes || {}).length} · ${val.bars || 4}B · 旋律${melN}音 · 鼓点${drumHits} · 歌词${lyrN}行${val.locked ? " · 锁定" : ""})`;
       }
     }
     if (field === "blueprint") {
@@ -1363,7 +1624,28 @@
           handledSecs.add(sid);
           const remotelyLocked = Boolean(remoteSec?.locked);
           const id = `sections:${sid}`;
-          const status = _classifyThreeWay(localContent, baseContent, remoteContent, remotelyLocked);
+          // Independently replay automation, fills and individual ensemble voices.
+          const merged = _cloneJson(remoteSec);
+          let collision = false;
+          const compare = (base, local, remote, target, key) => {
+            if (_deepEqual(local, base)) return;
+            if (!_deepEqual(remote, base) && !_deepEqual(remote, local)) collision = true;
+            if (local === undefined) delete target[key];
+            else Object.defineProperty(target, key, {value:_cloneJson(local), configurable:true, enumerable:true, writable:true});
+          };
+          for (const key of new Set([...Object.keys(baseContent), ...Object.keys(localContent)])) {
+            if (["track_notes","drum_fill_grid","drum_grid"].includes(key)) {
+              const a = baseContent[key] || {}, b = localContent[key] || {}, c = remoteContent[key] || {};
+              if (_deepEqual(a,b)) continue;
+              merged[key] = _cloneJson(c);
+              for (const lane of new Set([...Object.keys(a), ...Object.keys(b)])) {
+                compare(a[lane], b[lane], c[lane], merged[key], lane);
+              }
+            } else {
+              compare(baseContent[key],localContent[key],remoteContent[key],merged,key);
+            }
+          }
+          const status = remotelyLocked || collision ? "conflict" : _deepEqual(merged,remoteSec) ? "converged" : "safe_replay";
           entries.push({
             id,
             field: "sections",
@@ -1371,7 +1653,7 @@
             label: `段落内容 · ${remoteSec?.label || localSec.label || sid}`,
             status,
             baseValue: _cloneJson(baseSec),
-            localValue: _cloneJson(localSec),
+            localValue: merged,
             serverValue: _cloneJson(remoteSec),
             baseDisplay: _formatFieldValue("sections", baseSec),
             localDisplay: _formatFieldValue("sections", localSec),
@@ -1584,6 +1866,7 @@
   }
 
   function renderSaveStatusIndicator() {
+    updateHistoryControls();
     const btn = document.getElementById("btn-save-status");
     const led = document.getElementById("save-status-led");
     const txt = document.getElementById("save-status-text");
@@ -2022,7 +2305,7 @@
           refreshProjectsList();
         }
         renderSaveStatusIndicator();
-        showToast(`✓ 已采用服务端最新版本 (rev ${conflict.serverRevision})，未确认草稿已清除。`, "success", 3200);
+        showToast(`已采用服务端最新版本 (rev ${conflict.serverRevision})，未确认草稿已清除。`, "success", 3200);
         return {
           ok: true,
           status: "adopted_server",
@@ -2152,7 +2435,7 @@
       }
       renderSaveStatusIndicator();
       showToast(
-        `✓ 冲突已处理并保存至 rev ${res?.project?.revision ?? ""}（BPM ${res?.project?.blueprint?.bpm ?? ""} · ${res?.project?.blueprint?.key_root ?? ""}）`,
+        `冲突已处理并保存至 rev ${res?.project?.revision ?? ""}（BPM ${res?.project?.blueprint?.bpm ?? ""} · ${res?.project?.blueprint?.key_root ?? ""}）`,
         "success",
         3800
       );
@@ -2273,7 +2556,7 @@
       let res;
       try {
         res = await apiRequest(`/api/projects/${encodeURIComponent(pid)}/blueprint`, {
-          method: "PUT",
+          method: sentPatch.sections && _tokenPatch ? "PATCH" : "PUT",
           body: payload,
         });
       } catch (err) {
@@ -2321,6 +2604,19 @@
         };
       }
 
+      // Keep the mix commit in the same save queue. Later edits rebase on its revision.
+      const prior=res?.project?.render_manifests?.audio;
+      if (prior?.dry_digest && reqGen===_viewGen && reqDiscardEpoch===_discardEpoch &&
+          !_saveQueue.patch && Object.keys(sentPatch).every(k=>k==="tracks_mix" || k==="master_preset" || k==="automation_lanes")) {
+        try {
+          res=await apiRequest(`/api/projects/${encodeURIComponent(pid)}/render`,{
+            method:"POST", body:{remix_revision:res.project.revision, engine_mode:prior.engine_mode,
+              sample_rate:prior.sample_rate, prefer_edge_tts:Boolean(prior.prefer_edge_tts), fallback_to_whitebox:false}
+          });
+        } catch (err) {
+          if(reqGen===_viewGen) showToast("已保存混音参数，母带未更新。"+err.message,"warn");
+        }
+      }
       if (reqDiscardEpoch === _discardEpoch) {
         _saveQueue.inFlightPatch = null;
         _saveQueue.lastError = null;
@@ -2362,7 +2658,9 @@
       }
 
       if (stillSameProject && stillSameView && reqSeq === _saveSeq) {
+        if (sentPatch.sections) _tokenPatch=false;
         applyProjectResponse(res, false);
+        if(res?.g4) showToast("G4 · "+res.g4.score+" / 100",res.g4.passed?"success":"warn");
       }
       renderSaveStatusIndicator();
       return { ok: true, status: "saved", response: res };
@@ -2476,12 +2774,15 @@
     _saveQueue.timer = global.setTimeout(() => {
       _saveQueue.timer = null;
       flushBlueprintSave();
-    }, 260);
+    }, state.currentProject?.render_manifests?.audio?.dry_digest &&
+      (patchPayload?.tracks_mix || patchPayload?.master_preset) ? 45 : 260);
   }
 
   function applyProjectResponse(res, resetSection = false) {
     if (!res || !res.project) return;
     state.currentProject = { ...res.project, isSandbox: false };
+    state.liveG4 = res.g4 ?? null;
+    state.undoDepth = Number(res.project.undo_depth ?? res.undo_depth ?? 0);
     _confirmedSnapshot = _cloneJson(state.currentProject);
     if (res.artifact_urls) {
       state.artifactUrls = res.artifact_urls;
@@ -2504,19 +2805,35 @@
       synth.setBlueprint(bp);
     }
 
+    const compare=byId("compare-audio");
+    const reference=state.artifactUrls?.master_compare_wav || state.artifactUrls?.master_whitebox_wav;
+    const ab=byId("btn-ab-compare");
+    if (ab) ab.disabled=!reference;
+    if(compare?.dataset && compare.dataset.reference!==(reference||"")){
+      compare?.pause?.();
+      compare.dataset.reference=reference||"";
+      if(reference) compare.src=reference;
+      else compare?.removeAttribute?.("src");
+      compareMix(false);
+    }
     // Update rendered audio source if master_wav is available (cache-bust on every render/update)
     const audioEl = document.getElementById("rendered-audio");
     if (audioEl && state.artifactUrls.master_wav) {
       const renderStamp = res.render_result ? String(Date.now()) : (res.project.updated_at || "1");
       const versionKey = `${state.artifactUrls.master_wav}|${renderStamp}`;
       if (audioEl.dataset.versionKey !== versionKey) {
+        const resume = res.render_result?.remixed && state.transport.playSource==="wav" &&
+          state.transport.playing && !audioEl.paused;
+        const cursor = audioEl.currentTime;
         audioEl.dataset.versionKey = versionKey;
         audioEl.src = `${state.artifactUrls.master_wav}?v=${encodeURIComponent(renderStamp)}`;
+        if(resume) startPlayback(null,cursor);
       }
     }
 
     renderAll();
     renderSaveStatusIndicator();
+    reportUiFocus();
     emitChange("project");
   }
 
@@ -2544,7 +2861,9 @@
       renderEngineCapsule();
 
       if (state.projects.length > 0) {
-        await selectProject(state.projects[0].project_id);
+        const requested = global.location?.search && new URLSearchParams(global.location.search).get("project");
+        const initial = state.projects.find(p => p.project_id === requested) || state.projects[0];
+        await selectProject(initial.project_id);
       } else {
         synth.setBlueprint(getBlueprint());
         renderAll();
@@ -2643,20 +2962,32 @@
     const langVal = overrides.language_mode ?? document.getElementById("wish-lang")?.value ?? "zh";
     const vocalVal = overrides.vocal_gender ?? document.getElementById("wish-vocal")?.value ?? "female";
     const ambVal = overrides.ambience_texture ?? document.getElementById("wish-ambience")?.value ?? "vinyl_breeze";
+    const formPresetVal = overrides.form_preset ?? document.getElementById("wish-form-preset")?.value ?? "standard_3m15s";
+    const rawTargetDur = overrides.target_duration_seconds ?? document.getElementById("wish-target-duration")?.value ?? "";
+    const parsedDur = rawTargetDur !== "" && rawTargetDur !== null ? Number(rawTargetDur) : NaN;
+    const targetDurSec = Number.isFinite(parsedDur) && parsedDur >= 30
+      ? Math.max(30, Math.min(600, parsedDur))
+      : null;
     const autoRender = overrides.auto_render ?? Boolean(document.getElementById("wish-auto-render")?.checked);
     const personaVal = overrides.style_dna_id ?? document.getElementById("persona-select")?.value ?? "";
 
     const payload = {
       wish_text: wishText,
+      character_profile: global.MusePerformance?.profile?.() ?? null,
+      use_byok_playwright:Boolean(state.enginesStatus?.providers?.llm?.configured && byId("use-byok")?.checked),
+      time_sig: overrides.time_sig ?? byId("wish-time-sig")?.value ?? "4/4",
+      lyrics_draft: overrides.lyrics_draft ?? byId("lyrics-draft")?.value ?? "",
       genre_pack_id: packVal || null,
       language_mode: langVal,
       vocal_gender: vocalVal,
       mood_x: Number((overrides.mood_x ?? state.wishForm.mood_x).toFixed(2)),
       mood_y: Number((overrides.mood_y ?? state.wishForm.mood_y).toFixed(2)),
-      game_loop_mode: Boolean(overrides.game_loop_mode ?? getBlueprint()?.game_loop_mode ?? false),
+      game_loop_mode: Boolean(overrides.game_loop_mode ?? (formPresetVal === "game_loop_64b" ? true : (getBlueprint()?.game_loop_mode ?? false))),
+      form_preset: formPresetVal || "standard_3m15s",
+      target_duration_seconds: targetDurSec,
       style_dna_id: personaVal || null,
       generate_variants: true,
-      auto_render: autoRender,
+      auto_render: autoRender && typeof global.EventSource !== "function",
       engine_mode: state.currentProject?.engine_mode || "symbolic_whitebox",
     };
 
@@ -2665,6 +2996,7 @@
     if (btn) btn.disabled = true;
     try {
       const res = await apiRequest("/api/wish", { method: "POST", body: payload });
+      if (payload.character_profile) await global.MusePerformance?.attachCover?.(res.project_id);
       // Apply selected ambience texture if distinct from default
       if (ambVal && res.project?.blueprint?.ambience_texture !== ambVal) {
         const upd = await apiRequest(`/api/projects/${encodeURIComponent(res.project_id)}/blueprint`, {
@@ -2676,7 +3008,9 @@
       if (myGen !== _viewGen) return res;
       applyProjectResponse(res, true);
       await refreshProjectsList();
-      showToast(`✨ ${res.project.blueprint.title} (${res.project.blueprint.bpm} BPM · ${res.project.blueprint.key_root})`, "success");
+      if (narrow()) toggleWishDock(true);
+      if (autoRender && typeof global.EventSource === "function") await renderAudio();
+      showToast(`${res.project.blueprint.title} (${res.project.blueprint.bpm} BPM · ${res.project.blueprint.key_root})`, "success");
       return res;
     } catch (err) {
       showToast(err.message, "error");
@@ -2742,7 +3076,7 @@
         updateTransportUI();
       },
     });
-    showToast(`▶ Auditioning Variant ${variantKey} (${vbp.bpm} BPM)`, "info", 2200);
+    showToast(`Auditioning Variant ${variantKey} (${vbp.bpm} BPM)`, "info", 2200);
   }
 
   async function toggleSectionLock(sectionId) {
@@ -2758,7 +3092,7 @@
     if (!state.currentProject.isSandbox) {
       scheduleBlueprintSave({ section_locks: { [sec.id]: sec.locked } });
     }
-    showToast(`${sec.label}: ${sec.locked ? "🔒 Locked" : "🔓 Unlocked"}`, "info", 1800);
+    showToast(`${sec.label}: ${sec.locked ? "Locked" : "Unlocked"}`, "info", 1800);
   }
 
   async function rewishSection(sectionId, instruction, opts = {}) {
@@ -2797,7 +3131,7 @@
       if (rep.modified === false) {
         showToast(rep.reason || "Section is locked; unlock before re-wishing.", "warn");
       } else {
-        showToast(`✨ Re-wished ${sectionId} (energy ${Math.round((rep.new_energy || 0.6) * 100)}%)`, "success");
+        showToast(`Re-wished ${sectionId} (energy ${Math.round((rep.new_energy || 0.6) * 100)}%)`, "success");
       }
       return res;
     } catch (err) {
@@ -2821,7 +3155,7 @@
         },
       });
       applyProjectResponse(res, false);
-      showToast(`🎲 Rerolled track: ${trackName}${sectionId ? ` (${sectionId})` : ""}`, "success");
+      showToast(`Rerolled track: ${trackName}${sectionId ? ` (${sectionId})` : ""}`, "success");
       return res;
     } catch (err) {
       showToast(err.message, "error");
@@ -2829,6 +3163,257 @@
     } finally {
       setBusy(false);
     }
+  }
+
+  let _copilotEventSource = null;
+  let _lastHandledEventSeq = 0;
+
+  function reportUiFocus() {
+    if (typeof global.EventSource !== "function") return;
+    const pid = state.currentProject && !state.currentProject.isSandbox
+      ? state.currentProject.project_id
+      : "";
+    apiRequest("/api/ui-focus", {
+      method: "POST",
+      body: {
+        project_id: pid,
+        active_section_id: state.activeSectionId || "",
+        active_tab: state.activeTab || "structure",
+      },
+    })
+      .then((res) => {
+        if (pid && state.currentProject?.project_id === pid && typeof res?.undo_depth === "number") {
+          state.undoDepth = res.undo_depth;
+          updateCopilotUndoButton();
+        }
+      })
+      .catch(() => {});
+  }
+
+  function updateHistoryControls() {
+    const project = state.currentProject;
+    const pending = Boolean(_saveQueue.dirty || _saveQueue.patch || _saveQueue.inFlightPatch);
+    const inactive = !project || project.isSandbox || state.busy;
+    const undo = document.getElementById("btn-undo");
+    const redo = document.getElementById("btn-redo");
+    if (undo) undo.disabled = inactive || (!pending && project.undo_depth === 0);
+    if (redo) redo.disabled = inactive || pending || project.redo_depth === 0;
+  }
+
+  function updateCopilotUndoButton() {
+    updateHistoryControls();
+    const undoBtn = document.getElementById("btn-copilot-undo");
+    if (!undoBtn) return;
+    undoBtn.disabled = state.undoDepth <= 0;
+    undoBtn.textContent = state.undoDepth > 0
+      ? `${t("copilotUndoBtn")} (${state.undoDepth})`
+      : t("copilotUndoBtn");
+  }
+
+  function showCopilotLiveBar(summaryText, undoDepth = null) {
+    if (typeof undoDepth === "number") {
+      state.undoDepth = Math.max(0, undoDepth);
+    }
+    if (summaryText) {
+      state.lastCopilotSummary = summaryText;
+    }
+    const bar = document.getElementById("copilot-live-bar");
+    const sumEl = document.getElementById("copilot-live-summary");
+    if (sumEl && state.lastCopilotSummary) {
+      sumEl.textContent = state.lastCopilotSummary;
+    }
+    updateCopilotUndoButton();
+    if (bar) bar.hidden = false;
+  }
+
+  function pulseCopilotHighlight(evt) {
+    if (!evt) return;
+    global.requestAnimationFrame(() => {
+      if (evt.highlight_section_id) {
+        const card = document.querySelector?.(`.section-card[data-section-id="${CSS && CSS.escape ? CSS.escape(evt.highlight_section_id) : evt.highlight_section_id}"]`);
+        if (card) {
+          card.classList.remove("copilot-highlight-pulse");
+          void card.offsetWidth;
+          card.classList.add("copilot-highlight-pulse");
+          if (typeof card.scrollIntoView === "function") {
+            card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+        }
+      }
+      if (evt.highlight_track) {
+        const strip = document.querySelector?.(`.mixer-strip[data-track="${CSS && CSS.escape ? CSS.escape(evt.highlight_track) : evt.highlight_track}"]`);
+        if (strip) {
+          strip.classList.remove("copilot-highlight-pulse");
+          void strip.offsetWidth;
+          strip.classList.add("copilot-highlight-pulse");
+          if (typeof strip.scrollIntoView === "function") {
+            strip.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+          }
+        }
+      }
+    });
+  }
+
+  function toggleWishDock(forceState = null) {
+    const next = typeof forceState === "boolean" ? forceState : !state.dockCollapsed;
+    state.dockCollapsed = next;
+    const shell = document.getElementById("daw-shell");
+    if (shell) shell.classList.toggle("dock-collapsed", next);
+    const btn = document.getElementById("btn-toggle-wish-dock");
+    btn?.classList.toggle("active", !next);
+    btn?.setAttribute?.("aria-expanded", String(!next));
+    const lbl = document.getElementById("toggle-dock-label");
+    if (lbl) lbl.textContent = next ? t("expandDockBtn") : t("toggleDockBtn");
+    global.requestAnimationFrame(() => {
+      drawXyPad();
+      if (state.activeTab === "pianoroll") drawPianoRoll();
+    });
+    emitChange("dock");
+  }
+
+  function setAutoAudition(flag = null) {
+    state.autoAudition = typeof flag === "boolean" ? flag : !state.autoAudition;
+    const btn = document.getElementById("btn-auto-audition");
+    const icon = document.getElementById("auto-audition-icon");
+    if (btn) btn.classList.toggle("active", state.autoAudition);
+    if (icon) icon.innerHTML = iconMarkup(state.autoAudition ? "speaker" : "mute");
+    emitChange("autoAudition");
+  }
+
+  async function directorCall(commandPayload, opts = {}) {
+    if (!(await ensureSavedBeforeAction("导演编曲操作", opts))) {
+      return { aborted: true, reason: "save_failed" };
+    }
+    const pid = await ensurePersistedProject();
+    setBusy(true);
+    try {
+      const body = {
+        source: "web_daw",
+        expected_revision: state.currentProject?.revision,
+        ...commandPayload,
+        project_id: pid,
+      };
+      const res = await apiRequest("/api/director", { method: "POST", body });
+      if (res?.live_event?.seq) {
+        _lastHandledEventSeq = Math.max(_lastHandledEventSeq, Number(res.live_event.seq));
+      }
+      applyProjectResponse(res, false);
+      showCopilotLiveBar(res.summary || "已更新编曲", res.undo_depth ?? state.undoDepth);
+      if (res?.live_event?.highlight_section_id) {
+        selectSection(res.live_event.highlight_section_id);
+      }
+      pulseCopilotHighlight(res.live_event);
+      if (state.autoAudition && res?.live_event?.auto_audition) {
+        if (res.live_event.highlight_track) {
+          const tr = getBlueprint()?.tracks_mix?.find((x) => x.name === res.live_event.highlight_track);
+          if (tr) auditionTrackInstrument(tr.name, tr.instrument, tr.role);
+        } else if (res.live_event.highlight_section_id) {
+          startPlayback(res.live_event.highlight_section_id);
+        }
+      }
+      showToast(`${res.summary || "编曲已更新"}`, "success", 2400);
+      return res;
+    } catch (err) {
+      showToast(err.message, "error");
+      throw err;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function undoLastCopilotEdit(redo = false) {
+    if (state.busy || !state.currentProject || state.currentProject.isSandbox) return null;
+    if (!await ensureSavedBeforeAction(redo ? "重做" : "撤回")) return null;
+    const pid = state.currentProject.project_id;
+    const myGen = _viewGen;
+    stopPlayback();
+    setBusy(true);
+    try {
+      const res = await apiRequest(`/api/projects/${encodeURIComponent(pid)}/${redo ? "redo" : "undo"}?expected_revision=${state.currentProject.revision}`, {
+        method: "POST",
+        body: {},
+      });
+      if (myGen !== _viewGen || state.currentProject?.project_id !== pid) return res;
+      if (res?.live_event?.seq) {
+        _lastHandledEventSeq = Math.max(_lastHandledEventSeq, Number(res.live_event.seq));
+      }
+      applyProjectResponse(res, false);
+      showCopilotLiveBar(res.summary || "已撤回上一步修改", res.undo_depth ?? 0);
+      showToast(`${res.summary || "已撤回上一步修改"}`, "info", 2200);
+      return res;
+    } catch (err) {
+      showToast(err.message, "warn");
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleLiveCoPilotEvent(evt) {
+    if (!evt || typeof evt !== "object") return;
+    if (typeof evt.seq === "number") {
+      if (evt.seq <= _lastHandledEventSeq) return;
+      _lastHandledEventSeq = evt.seq;
+    }
+    if (evt.type === "connected") {
+      reportUiFocus();
+      return;
+    }
+    if (!["wish_created", "copilot_action", "copilot_undo"].includes(evt.type)) return;
+
+    showCopilotLiveBar(evt.summary || "agy 已同步编曲", evt.undo_depth ?? state.undoDepth);
+
+    // Auto-collapse left wish dock on narrow split-screen right panes (<= 1120px) so timeline + mixer show immediately
+    if (evt.type === "copilot_action" && Number(global.innerWidth || 1440) <= 1120 && !state.dockCollapsed) {
+      toggleWishDock(true);
+    }
+
+    if (evt.project_id && !getPendingSaveState().dirty) {
+      try {
+        if (evt.type === "wish_created") {
+          await refreshProjectsList();
+        }
+        const projRes = await apiRequest(`/api/projects/${encodeURIComponent(evt.project_id)}`);
+        applyProjectResponse(projRes, evt.type === "wish_created");
+        populateProjectsSelect();
+      } catch (_e) {}
+    }
+
+    if (evt.focus_tab && ["structure", "lyrics", "pianoroll", "preview"].includes(evt.focus_tab)) {
+      selectTab(evt.focus_tab);
+    }
+    if (evt.highlight_section_id) {
+      selectSection(evt.highlight_section_id);
+    }
+    pulseCopilotHighlight(evt);
+
+    if (state.autoAudition && evt.auto_audition && evt.type === "copilot_action") {
+      if (evt.highlight_track) {
+        const tr = getBlueprint()?.tracks_mix?.find((x) => x.name === evt.highlight_track);
+        if (tr) auditionTrackInstrument(tr.name, tr.instrument, tr.role);
+      } else if (evt.highlight_section_id) {
+        startPlayback(evt.highlight_section_id);
+      }
+    }
+  }
+
+  function initLiveCoPilotStream() {
+    if (typeof global.EventSource !== "function") return;
+    if (_copilotEventSource) {
+      try {
+        _copilotEventSource.close();
+      } catch (_e) {}
+    }
+    try {
+      const es = new global.EventSource("/api/live-events");
+      es.onmessage = (msg) => {
+        try {
+          const evt = JSON.parse(msg.data);
+          handleLiveCoPilotEvent(evt);
+        } catch (_e) {}
+      };
+      _copilotEventSource = es;
+    } catch (_e) {}
   }
 
   async function runProsodyFix(sectionId = null, applyFix = true, lyricsLines = null, opts = {}) {
@@ -2845,10 +3430,12 @@
     try {
       const payload = {
         section_id: resolvedSecId,
+        expected_revision: state.currentProject?.revision,
         apply_fix: Boolean(applyFix),
       };
       if (Array.isArray(lyricsLines)) {
         payload.lyrics_lines = lyricsLines;
+        if(opts.rhyme)payload.rhyme_edit=true;
       }
       const res = await apiRequest(`/api/projects/${encodeURIComponent(pid)}/prosody-fix`, {
         method: "POST",
@@ -2859,7 +3446,7 @@
       const pScore = rep ? rep.prosody_score : "—";
       const lScore = res.lyric_lint ? res.lyric_lint.score : "—";
       showToast(
-        `${applyFix ? "🩹 Prosody aligned" : "🔍 Prosody audited"} · Score ${pScore} / Lint ${lScore}`,
+        `${applyFix ? "Prosody aligned" : "Prosody audited"} · Score ${pScore} / Lint ${lScore}`,
         res.lyric_lint?.passed === false ? "warn" : "success"
       );
       return res;
@@ -2882,18 +3469,25 @@
     try {
       const body = {
         section_id: resolvedSecId,
+        expected_revision: state.currentProject?.revision,
+        track_name: payloadData.track_name || rollTrackName(),
         direction,
       };
       if (direction === "dsl_to_notes") {
         body.pattern_dsl = payloadData.pattern_dsl ?? document.getElementById("musepattern-input")?.value ?? "";
       } else {
-        body.melody_notes = payloadData.melody_notes ?? getActiveSection()?.melody_notes ?? [];
+        body.melody_notes = payloadData.melody_notes ?? rollEvents(getActiveSection());
       }
       const res = await apiRequest(`/api/projects/${encodeURIComponent(pid)}/pattern-sync`, {
         method: "POST",
         body,
       });
+      if (pid !== state.currentProject?.project_id) return res;
       applyProjectResponse(res, false);
+      const dsl = byId("musepattern-input");
+      if (dsl && state.activeSectionId === resolvedSecId && rollTrackName() === body.track_name) {
+        dsl.value = res.pattern_dsl ?? body.pattern_dsl ?? dsl.value;
+      }
       showToast(
         direction === "dsl_to_notes" ? "⇄ MusePattern → Piano Roll synced" : "⇄ Piano Roll → MusePattern synced",
         "success",
@@ -2912,24 +3506,31 @@
     if (!(await ensureSavedBeforeAction("离线渲染", opts))) return { aborted: true, reason: "save_failed" };
     const pid = await ensurePersistedProject();
     const myGen = _viewGen;
+    const startRevision = state.currentProject?.revision;
     setBusy(true);
     try {
       const engineMode = opts.engine_mode || state.currentProject?.engine_mode || "symbolic_whitebox";
-      const res = await apiRequest(`/api/projects/${encodeURIComponent(pid)}/render`, {
+      const res = await runJob(pid, "render", {
         method: "POST",
         body: {
           engine_mode: engineMode,
           prefer_edge_tts: Boolean(opts.prefer_edge_tts ?? state.preferEdgeTts),
-          fallback_to_whitebox: true,
+          fallback_to_whitebox: !opts.repaint_section_id && !(engineMode === "openvoice_v2" && byId("voice-card")?.value),
+          ...(opts.repaint_section_id ? {repaint_section_id:opts.repaint_section_id} : {}),
+          ...(engineMode === "openvoice_v2" && byId("voice-card")?.value ? {voice_id:byId("voice-card").value} : {}),
           run_qa: true,
         },
       });
       if (myGen !== _viewGen || state.currentProject?.project_id !== pid) return res;
+      if (getPendingSaveState().dirty || state.currentProject?.revision !== startRevision) {
+        showToast("任务已完成，已保留操作期间的编辑。", "info");
+        return res;
+      }
       applyProjectResponse(res, false);
       await refreshProjectsList();
       const qa = res.qa_report || {};
       showToast(
-        `⚡ Rendered (${res.render_result?.engine || engineMode}) · Gate QA ${qa.passed ? "PASS" : "CHECK"} ${qa.overall_score ?? ""}`,
+        `Rendered (${res.render_result?.engine || engineMode}) · Gate QA ${qa.passed ? "PASS" : "CHECK"} ${qa.overall_score ?? ""}`,
         qa.passed ? "success" : "warn",
         4000
       );
@@ -2946,13 +3547,19 @@
     if (!(await ensureSavedBeforeAction("导出发布包", opts))) return { aborted: true, reason: "save_failed" };
     const pid = await ensurePersistedProject();
     const myGen = _viewGen;
+    const startRevision = state.currentProject?.revision;
     setBusy(true);
     try {
-      const res = await apiRequest(`/api/projects/${encodeURIComponent(pid)}/export`, {
+      const res = await runJob(pid, "export", {
         method: "POST",
-        body: { create_zip: opts.create_zip ?? true },
+        body: { create_zip: opts.create_zip ?? true,
+          sample_rate: state.currentProject?.render_manifests?.audio?.sample_rate ?? 44100 },
       });
       if (myGen !== _viewGen || state.currentProject?.project_id !== pid) return res;
+      if (getPendingSaveState().dirty || state.currentProject?.revision !== startRevision) {
+        showToast("任务已完成，已保留操作期间的编辑。", "info");
+        return res;
+      }
       state.lastExportResult = res;
       applyProjectResponse(res, false);
       await refreshProjectsList();
@@ -2963,12 +3570,12 @@
       const origNeedsReview = res?.export_result?.originality_status === "review_required";
       showToast(
         !zipBlocked
-          ? "📦 Commercial multi-format bundle exported!"
+          ? "Commercial multi-format bundle exported!"
           : origNeedsReview
-            ? "⚠️ Reference StyleDNA unavailable. Originality review required before release."
+            ? "Reference StyleDNA unavailable. Originality review required before release."
             : origBlocked
-              ? "⚠️ Originality collision on this variant — draft kept, release ZIP withheld."
-              : "⚠️ QA gate did not pass — diagnostic files exported, release ZIP withheld.",
+              ? "Originality collision on this variant — draft kept, release ZIP withheld."
+              : "QA gate did not pass — diagnostic files exported, release ZIP withheld.",
         !zipBlocked ? "success" : "warn",
         4500
       );
@@ -2997,7 +3604,7 @@
       state.personas = perRes.personas || [];
       populatePersonasSelect(res.style_dna?.id);
       renderStylePullSheet(res.style_dna);
-      showToast(`🧬 Style DNA learned: ${res.style_dna.name} (${res.style_dna.bpm} BPM)`, "success");
+      showToast(`Style DNA learned: ${res.style_dna.name} (${res.style_dna.bpm} BPM)`, "success");
     } catch (err) {
       showToast(err.message, "error");
     } finally {
@@ -3015,7 +3622,9 @@
     if (packVal) fd.append("genre_pack_id", packVal);
     fd.append("language_mode", document.getElementById("wish-lang")?.value || "zh");
     fd.append("vocal_gender", document.getElementById("wish-vocal")?.value || "female");
-    fd.append("auto_render", document.getElementById("wish-auto-render")?.checked ? "true" : "false");
+    fd.append("time_sig", byId("wish-time-sig")?.value || "4/4");
+    const autoRender = Boolean(byId("wish-auto-render")?.checked);
+    fd.append("auto_render", autoRender && typeof global.EventSource !== "function" ? "true" : "false");
 
     setBusy(true);
     try {
@@ -3024,8 +3633,10 @@
       applyProjectResponse(res, true);
       await refreshProjectsList();
       renderHumMotifCard(res.motif);
+      if (narrow()) toggleWishDock(true);
+      if (autoRender && typeof global.EventSource === "function") await renderAudio();
       showToast(
-        `🎙️ Hum converted! ${res.motif.note_count} notes · ${res.motif.detected_key} ${res.motif.detected_scale} · ${res.motif.bpm} BPM`,
+        `Hum converted! ${res.motif.note_count} notes · ${res.motif.detected_key} ${res.motif.detected_scale} · ${res.motif.bpm} BPM`,
         "success",
         4200
       );
@@ -3042,7 +3653,16 @@
   // ====================================================================
 
   function handleSequencerTick(tick) {
+    const changed = tick.sectionId !== state.transport.playingSectionId;
     state.transport.globalBeat = tick.globalBeat;
+    if (changed && !rollDrag.mode && state.activeTab === "pianoroll" && document.activeElement !== byId("musepattern-input")) {
+      state.activeSectionId = tick.sectionId;
+      renderSectionPills();
+      renderPianoRollTab();
+      document.querySelector?.("#roll-section-pills .active")?.scrollIntoView?.({behavior:"smooth",block:"nearest",inline:"nearest"});
+    }
+    const active = getBlueprint()?.sections?.find(s => s.id === tick.sectionId);
+    paintSeek(tick.globalBeat*60 / (getBlueprint()?.bpm || 108));
     state.transport.totalBeats = tick.totalBeats;
     state.transport.playingSectionId = tick.sectionId;
     state.transport.sectionBeat = tick.sectionBeat;
@@ -3057,7 +3677,12 @@
 
     // Highlight active section card & active chord block
     document.querySelectorAll(".section-card").forEach((el) => {
-      el.classList.toggle("playing-now", el.dataset.sectionId === tick.sectionId);
+      const playing = el.dataset.sectionId === tick.sectionId;
+      el.classList.toggle("playing-now", playing);
+      if (playing && active) {
+        el.style?.setProperty?.("--sweep", (100*tick.sectionBeat/(active.bars*barLength()))+"%");
+        if (changed && state.activeTab === "structure") el.scrollIntoView?.({behavior:"smooth",block:"nearest"});
+      }
     });
     document.querySelectorAll(".chord-block").forEach((el) => {
       const isMatch =
@@ -3082,7 +3707,7 @@
     }
   }
 
-  function startPlayback(sectionId = null) {
+  function startPlayback(sectionId = null, seconds = 0) {
     const bp = getBlueprint();
     if (!bp) return;
 
@@ -3090,10 +3715,21 @@
       const audioEl = document.getElementById("rendered-audio");
       if (state.artifactUrls.master_wav && audioEl) {
         synth.stop();
-        synth.attachMediaElement(audioEl);
+        const a=byId("compare-audio");
+        synth.attachMediaElement(audioEl,a);
+        if(a?.dataset?.reference && synth.mixA){
+          a.currentTime=seconds;
+          a.loop=Boolean(state.transport.loop || bp.game_loop_mode);
+          a?.play?.()?.catch(()=>compareMix(false));
+        }
         audioEl.loop = Boolean(state.transport.loop || bp.game_loop_mode);
-        audioEl.currentTime = 0;
-        audioEl.play().catch((err) => showToast(`Audio playback blocked: ${err.message}`, "warn"));
+        audioEl.currentTime = seconds;
+        audioEl.play().catch((err) => {
+          if (err.name === "AbortError") return;
+          state.transport.playing = false;
+          updateTransportUI();
+          showToast(err.message,"warn");
+        });
         state.transport.playing = true;
         updateTransportUI();
         return;
@@ -3104,11 +3740,13 @@
 
     const audioEl = document.getElementById("rendered-audio");
     if (audioEl && !audioEl.paused) audioEl.pause();
+    byId("compare-audio")?.pause?.();
 
     state.transport.playing = true;
     updateTransportUI();
     synth.play(bp, {
       sectionId,
+      startBeat: seconds*bp.bpm/60,
       loop: Boolean(state.transport.loop || bp.game_loop_mode),
       onTick: handleSequencerTick,
       onEnded: () => {
@@ -3119,7 +3757,19 @@
     });
   }
 
+  function compareMix(useA){
+    const ab=byId("btn-ab-compare");
+    if(!ab) return;
+    ab?.setAttribute?.("aria-pressed",String(useA));
+    ab?.classList?.toggle("active",useA);
+    ab.textContent=useA?"A / b":"A/B";
+    const now=synth.ctx?.currentTime||0;
+    synth.mixA?.gain?.setTargetAtTime(useA?1:0,now,.004);
+    synth.mixB?.gain?.setTargetAtTime(useA?0:1,now,.004);
+  }
+
   function stopPlayback() {
+    byId("compare-audio")?.pause?.();
     synth.stop();
     const audioEl = document.getElementById("rendered-audio");
     if (audioEl) {
@@ -3130,6 +3780,7 @@
     }
     state.transport.playing = false;
     state.transport.globalBeat = 0;
+    paintSeek(0);
     state.transport.playingSectionId = null;
     state.transport.stepInBar = -1;
 
@@ -3147,8 +3798,8 @@
     const iconPlay = document.getElementById("icon-play");
     const iconPause = document.getElementById("icon-pause");
     if (playBtn) playBtn.classList.toggle("playing", state.transport.playing);
-    if (iconPlay) iconPlay.hidden = state.transport.playing;
-    if (iconPause) iconPause.hidden = !state.transport.playing;
+    iconPlay?.toggleAttribute?.("hidden", state.transport.playing);
+    iconPause?.toggleAttribute?.("hidden", !state.transport.playing);
 
     const loopBtn = document.getElementById("btn-loop");
     if (loopBtn) loopBtn.classList.toggle("active", state.transport.loop);
@@ -3173,6 +3824,7 @@
 
   function startVisualAnimationLoop() {
     function frame() {
+      if (state.transport.playing && state.transport.playSource === "wav") tickWav();
       drawFftSpectrum();
       updateMixerVuMeters();
       global.requestAnimationFrame(frame);
@@ -3208,9 +3860,9 @@
       const y = h - barH;
 
       const grad = ctx.createLinearGradient(0, h, 0, 0);
-      grad.addColorStop(0, "#2ee6d6");
-      grad.addColorStop(0.58, "#7c6cff");
-      grad.addColorStop(1, "#ff5d8f");
+      grad.addColorStop(0, "#72d1cd");
+      grad.addColorStop(0.58, "#57999e");
+      grad.addColorStop(1, "#efbb75");
       ctx.fillStyle = grad;
       ctx.fillRect(x, y, barW, barH);
 
@@ -3223,11 +3875,15 @@
   }
 
   function updateMixerVuMeters() {
+    synth.peakMeters?.forEach((meter,i) => {
+      byId(i ? "peak-right" : "peak-left")?.style?.setProperty?.("--level", (100*synth.readPeak(meter))+"%");
+    });
     const meters = synth.decayMeters(0.86);
     for (const [track, val] of Object.entries(meters)) {
-      const el = document.getElementById(`vu-${track}`);
+      const slug = String(track || "").replace(/[^a-zA-Z0-9_-]/g, "_");
+      const el = document.getElementById(`vu-${slug}`);
       if (el) {
-        el.style.width = `${Math.round(val * 100)}%`;
+        el.style?.setProperty?.("--level", Math.round(val*100)+"%");
       }
     }
   }
@@ -3325,7 +3981,7 @@
     ctx.arc(px, py, 20, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = "#2ee6d6";
+    ctx.fillStyle = "#72d1cd";
     ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -3391,16 +4047,32 @@
     dirty: false,
   };
 
+  const layers = {vocal:"melody_notes",bass:"bass_notes",arp:"arp_notes"};
+  function rollTrackName() {
+    return Object.keys(layers).find(k => layers[k] === state.rollLayer) || state.rollLayer.slice(6);
+  }
+  let chordEdit;
+  function rollEvents(sec) {
+    if (!sec) return [];
+    const name = rollTrackName();
+    if (name === "chords") {
+      if (chordEdit?.sec !== sec) chordEdit = {sec, notes:(sec.chords || []).flatMap((c,i) =>
+        (c.midi_voicing || []).map(pitch => ({pitch,beat:c.beat ?? i*barLength(),duration:c.duration || barLength(),velocity:c.velocities?.[pitch] ?? 85})))};
+      return chordEdit.notes;
+    }
+    if (Object.hasOwn(layers,name)) return sec[state.rollLayer] || [];
+    return sec.track_notes?.[name] || [];
+  }
   function getRollMetrics() {
     const canvas = document.getElementById("piano-roll-canvas");
     const sec = getActiveSection();
     const bars = Math.max(1, Number(sec?.bars || 4));
-    const totalBeats = bars * 4;
+    const totalBeats = bars * barLength();
     const isBass = state.rollLayer === "bass_notes";
     let minPitch = isBass ? 33 : 57;
     let maxPitch = isBass ? 60 : 81;
 
-    const notes = Array.isArray(sec?.[state.rollLayer]) ? sec[state.rollLayer] : [];
+    const notes = rollEvents(sec);
     for (const n of notes) {
       const p = Number(n.pitch || 60);
       if (p < minPitch) minPitch = Math.max(24, p - 1);
@@ -3421,6 +4093,7 @@
     const m = getRollMetrics();
     if (!m.canvas) return;
     const dpr = global.devicePixelRatio || 1;
+    drawVelocity(m,dpr);
     const targetW = Math.round(m.cssW * dpr);
     const targetH = Math.round(m.cssH * dpr);
     if (m.canvas.width !== targetW || m.canvas.height !== targetH) {
@@ -3436,11 +4109,13 @@
     const scalePcs = getScalePitchClasses(bp?.key_root || "C", bp?.scale_mode || "major");
 
     // 1. Background
-    ctx.fillStyle = "#070b15";
+    const style=global.getComputedStyle?.(m.canvas);
+    const ink=(key,fallback)=>style?.getPropertyValue?.("--"+key)?.trim()||fallback;
+    ctx.fillStyle = ink("bg-input","transparent");
     ctx.fillRect(0, 0, m.cssW, m.cssH);
 
     // 2. Chord Ruler Header
-    ctx.fillStyle = "#0f1728";
+    ctx.fillStyle = ink("bg-panel","transparent");
     ctx.fillRect(0, 0, m.cssW, PIANO_HEADER_H);
     ctx.strokeStyle = "rgba(148, 180, 228, 0.2)";
     ctx.beginPath();
@@ -3450,11 +4125,12 @@
 
     const chords = m.sec?.chords || [];
     ctx.font = "700 11px JetBrains Mono, monospace";
+    const barW = barLength() * m.beatW;
     for (let b = 0; b < m.bars; b += 1) {
-      const x = PIANO_KEY_W + b * 4 * m.beatW;
+      const x = PIANO_KEY_W + b * barW;
       const ch = chords[b % Math.max(1, chords.length)];
-      ctx.fillStyle = "#9beee6";
-      ctx.fillText(`Bar ${b + 1}${ch ? ` · ${ch.symbol}` : ""}`, x + 6, 15);
+      ctx.fillStyle = ink("aurora-cyan","currentColor");
+      ctx.fillText(`Bar ${b + 1}${ch ? ` · ${ch.symbol}` : ""}`, x + 6, 15, Math.max(24, barW - 12));
     }
 
     // 3. Pitch Rows + Left Piano Keys
@@ -3468,7 +4144,7 @@
       if (inScale) {
         ctx.fillStyle = black ? "rgba(46, 230, 214, 0.045)" : "rgba(46, 230, 214, 0.07)";
       } else {
-        ctx.fillStyle = black ? "rgba(4, 7, 14, 0.9)" : "rgba(12, 18, 32, 0.72)";
+        ctx.fillStyle = ink(black?"bg-chassis":"bg-panel","transparent");
       }
       ctx.fillRect(PIANO_KEY_W, y, m.cssW - PIANO_KEY_W, m.rowH);
 
@@ -3493,8 +4169,8 @@
     for (let s = 0; s <= m.totalBeats * 4; s += 1) {
       const beat = s * 0.25;
       const x = PIANO_KEY_W + beat * m.beatW;
-      const isBar = s % 16 === 0;
-      const isBeat = s % 4 === 0;
+      const isBar = s % (4*barLength()) === 0;
+      const isBeat = s % accentSteps() === 0;
       ctx.strokeStyle = isBar
         ? "rgba(46, 230, 214, 0.34)"
         : isBeat
@@ -3509,9 +4185,9 @@
 
     // 5. Note Blocks
     const layerColors = {
-      melody_notes: ["#2ee6d6", "#7c6cff"],
+      melody_notes: ["#72d1cd", "#57999e"],
       bass_notes: ["#26d782", "#149c7c"],
-      arp_notes: ["#38bdf8", "#818cf8"],
+      arp_notes: ["#38bdf8", "#57999e"],
     };
     const [cStart, cEnd] = layerColors[state.rollLayer] || layerColors.melody_notes;
 
@@ -3550,7 +4226,7 @@
       const px = PIANO_KEY_W + state.transport.sectionBeat * m.beatW;
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 2;
-      ctx.shadowColor = "#2ee6d6";
+      ctx.shadowColor = "#72d1cd";
       ctx.shadowBlur = 10;
       ctx.beginPath();
       ctx.moveTo(px, PIANO_HEADER_H);
@@ -3596,22 +4272,24 @@
 
     function commitRollChanges(sec) {
       if (!sec) return;
-      sec[state.rollLayer].sort((a, b) => Number(a.beat || 0) - Number(b.beat || 0));
+      const notes = rollEvents(sec).sort((a,b) => a.beat-b.beat);
+      if (rollTrackName() === "chords") {
+        (sec.chords || []).forEach((c,i) => {
+          c.midi_voicing = notes.filter(n => Math.floor(n.beat/barLength()) === i).map(n => n.pitch);
+        });
+      }
       synth.setBlueprint(getBlueprint());
       drawPianoRoll();
       renderPreviewTab();
 
       if (state.currentProject && !state.currentProject.isSandbox) {
-        if (state.rollLayer === "melody_notes" && !sec.locked) {
-          syncPatternDsl(sec.id, "notes_to_dsl", { melody_notes: sec.melody_notes }).catch(() => {});
-        } else {
-          scheduleBlueprintSave({ sections: getBlueprint().sections });
-        }
+        syncPatternDsl(sec.id, "notes_to_dsl", {track_name:rollTrackName(),melody_notes:notes}).catch(() => {
+          scheduleBlueprintSave({sections:getBlueprint().sections});
+        });
       }
     }
 
-    const previewTrackForLayer = () =>
-      state.rollLayer === "bass_notes" ? "bass" : state.rollLayer === "arp_notes" ? "arp" : "vocal";
+    const previewTrackForLayer = rollTrackName;
 
     canvas.addEventListener("pointerdown", (ev) => {
       if (ev.button === 2) return; // handled by contextmenu
@@ -3648,6 +4326,9 @@
           pitch: h.pitch,
           velocity: 94,
         };
+        const track = rollTrackName();
+        if (Object.hasOwn(layers, track)) h.m.sec[state.rollLayer] = h.m.notes;
+        else if (track !== "chords") (h.m.sec.track_notes ??= {})[track] = h.m.notes;
         h.m.notes.push(newNote);
         rollDrag.mode = "move";
         rollDrag.noteIdx = h.m.notes.length - 1;
@@ -3782,7 +4463,7 @@
     for (const dna of state.personas) {
       const opt = document.createElement("option");
       opt.value = dna.id;
-      opt.textContent = `🧬 ${dna.name} (${dna.bpm} BPM · ${dna.key_root})`;
+      opt.textContent = `${dna.name} (${dna.bpm} BPM · ${dna.key_root})`;
       sel.appendChild(opt);
     }
     if (prev) sel.value = prev;
@@ -3795,7 +4476,7 @@
     if (!state.projects.length) {
       const opt = document.createElement("option");
       opt.value = "__sandbox__";
-      opt.textContent = "✦ Sandbox Demo (Click Wish)";
+      opt.textContent = "Sandbox Demo (Click Wish)";
       sel.appendChild(opt);
       return;
     }
@@ -3814,6 +4495,10 @@
     const bp = getBlueprint();
     if (!bp) return;
 
+    const sig = byId("time-signature");
+    if (sig) sig.textContent = bp.time_sig || "4/4";
+    drawWaveform(bp);
+    paintSeek((state.transport.globalBeat || 0)*60/bp.bpm);
     const bpmEl = document.getElementById("global-bpm");
     if (bpmEl && document.activeElement !== bpmEl) bpmEl.value = bp.bpm;
     const keyEl = document.getElementById("global-key");
@@ -3832,18 +4517,36 @@
     const statPill = document.getElementById("stage-song-stats");
     if (statPill) {
       const bars = bp.total_bars || bp.sections.reduce((acc, s) => acc + Number(s.bars || 4), 0);
-      const dur = bp.duration_seconds || (bars * 4 * 60) / Math.max(48, bp.bpm);
-      statPill.textContent = `${bars} Bars · ${formatDuration(dur)} · ${bp.language_mode}`;
+      const dur = (bars * barLength(bp) * 60) / Math.max(48, bp.bpm);
+      const trackCount = Array.isArray(bp.tracks_mix) ? bp.tracks_mix.length : 5;
+      statPill.textContent = `${trackCount} Tracks · ${bars} Bars · ${formatDuration(dur)} · ${bp.language_mode}`;
     }
+
+    const dockLbl = document.getElementById("toggle-dock-label");
+    if (dockLbl) dockLbl.textContent = state.dockCollapsed ? t("expandDockBtn") : t("toggleDockBtn");
+    const audBtn = document.getElementById("btn-auto-audition");
+    const audIcon = document.getElementById("auto-audition-icon");
+    if (audBtn) audBtn.classList.toggle("active", state.autoAudition);
+    if (audIcon) audIcon.innerHTML = iconMarkup(state.autoAudition ? "speaker" : "mute");
+    updateCopilotUndoButton();
+
+    const covEl = document.getElementById("engine-cover-strength");
+    const covValEl = document.getElementById("engine-cover-strength-val");
+    const covNum = Number(bp.cover_strength ?? 0.68);
+    if (covEl && document.activeElement !== covEl) covEl.value = String(covNum);
+    if (covValEl) covValEl.textContent = `${Math.round(covNum * 100)}%`;
 
     updateTransportUI();
   }
 
   function renderEngineCapsule() {
+    const choice=byId("byok-choice");
+    if(choice)choice.hidden=!state.enginesStatus?.providers?.llm?.configured;
     const led = document.getElementById("engine-led");
     const txt = document.getElementById("engine-capsule-text");
     const mode = state.currentProject?.engine_mode || "symbolic_whitebox";
-    const gpuOnline = Boolean(state.enginesStatus?.core2_local_gpu_worker?.online);
+    const gpuWorker = state.enginesStatus?.core2_local_gpu_worker || {};
+    const gpuOnline = Boolean(gpuWorker.online);
     if (led) {
       led.className = `status-led ${mode === "symbolic_whitebox" || gpuOnline ? "ok" : "warn"}`;
     }
@@ -3854,7 +4557,17 @@
         openvoice_v2: "Core 2 · OpenVoice",
         cosyvoice_2: "Core 2 · CosyVoice",
       };
-      txt.textContent = labelMap[mode] || mode;
+      const baseLabel = labelMap[mode] || mode;
+      const allocMb = Number(gpuWorker.vram_allocated_mb || 0);
+      const vram = gpuOnline && gpuWorker.active_loaded_model && allocMb > 64
+        ? `${(allocMb / 1024).toFixed(1)}G` : "";
+      const capsule = document.getElementById("btn-engine-capsule");
+      const details = `${baseLabel} · ${t("aiVramLabel")}${vram ? " " + vram : ""}`;
+      if (capsule) {
+        capsule.title = details;
+        capsule.setAttribute?.("aria-label", details);
+      }
+      txt.textContent = vram ? `GPU ${vram}` : baseLabel.split(" · ")[0];
     }
   }
 
@@ -3879,7 +4592,7 @@
       card.innerHTML = `
         <div class="variant-top">
           <span class="variant-key">Var ${vKey}</span>
-          <button type="button" class="variant-audition-btn" data-audition-variant="${vKey}">▶ ${escapeHtml(t("auditionBtn"))}</button>
+          <button type="button" class="variant-audition-btn" data-audition-variant="${vKey}">${escapeHtml(t("auditionBtn"))}</button>
         </div>
         <div class="variant-meta">${vbp.bpm} BPM · ${escapeHtml(vbp.key_root)}</div>
         <div class="variant-chords" title="${escapeHtml(chordsPreview)}">${escapeHtml(chordsPreview || "—")}</div>
@@ -3911,7 +4624,7 @@
     const harmPct = Math.round(Number(dna.harmonic_complexity || 0.5) * 100);
 
     box.innerHTML = `
-      <h4>🧬 ${escapeHtml(dna.name)}</h4>
+      <h4>${escapeHtml(dna.name)}</h4>
       <ul>
         <li><strong>${dna.bpm} BPM</strong> · ${escapeHtml(dna.key_root)} ${escapeHtml(dna.scale_mode)} · Swing ${Math.round((dna.swing_ratio || 0) * 100)}%</li>
         <li>Chords: <code>${escapeHtml(chords)}</code></li>
@@ -3980,10 +4693,20 @@
       const card = document.createElement("article");
       card.className = `section-card ${sec.locked ? "locked-card" : ""} ${state.transport.playingSectionId === sec.id ? "playing-now" : ""}`;
       card.dataset.sectionId = sec.id;
+      card.dataset.kind = sec.kind;
 
       const lyricPreview = (sec.lyrics_lines || []).length
         ? escapeHtml(sec.lyrics_lines.join(" / "))
         : escapeHtml("（器乐呼吸 / Instrumental）");
+
+      const keyOffset = Number(sec.key_offset_semitones || 0);
+      const keyBadgeHtml = keyOffset !== 0
+        ? `<span class="sec-kind-badge" style="color:var(--aurora-amber)" title="Key Modulation">${keyOffset > 0 ? `+${keyOffset}` : keyOffset} 半音</span>`
+        : "";
+      const fillBadgeHtml = sec.has_drum_fill
+        ? `<span class="sec-bars-meta" title="Final-bar Drum Fill">Fill</span>`
+        : "";
+      const canDeleteSec = !sec.locked && bp.sections.length > 1;
 
       card.innerHTML = `
         <div class="sec-card-head">
@@ -3991,13 +4714,22 @@
             <span class="sec-kind-badge ${escapeHtml(sec.kind)}">${escapeHtml(sec.kind)}</span>
             <span class="sec-name">${escapeHtml(sec.label)}</span>
             <span class="sec-bars-meta">${Number(sec.bars || 4)}B</span>
+            ${keyBadgeHtml}
+            ${fillBadgeHtml}
+            <select class="comping-select" aria-label="伴奏织体 Comping" ${sec.locked?"disabled":""}>
+              ${optionsFor({auto:"自动织体",sustained_pad:"温暖铺底",piano_arpeggio:"钢琴琶音",guitar_fingerpick:"吉他指弹",guitar_strum:"上下扫弦",funk_syncopated:"十六分切分",power_drive:"摇滚推进"},sec.comping_style)}
+            </select>
           </div>
           <div class="sec-card-actions">
-            <button type="button" class="sec-btn play-sec-btn" title="Audition section">▶</button>
-            <button type="button" class="sec-btn lock-btn ${sec.locked ? "is-locked" : ""}">${escapeHtml(sec.locked ? t("lockOn") : t("lockOff"))}</button>
-            <button type="button" class="sec-btn rewish-btn" ${sec.locked ? "disabled" : ""}>${escapeHtml(t("localRewishBtn"))}</button>
+            <button type="button" class="sec-btn play-sec-btn" title="Audition section">${icon("play")}</button>
+            <button type="button" class="sec-btn dup-sec-btn" title="复制并扩展本段落">${icon("copy")}</button>
+            <button type="button" class="sec-btn mod-sec-btn" ${sec.locked ? "disabled" : ""} title="切换 +2 半音高潮升调">${keyOffset !== 0 ? "0" : "+2"}</button>
+            <button type="button" class="sec-btn lock-btn ${sec.locked ? "is-locked" : ""}" title="${escapeHtml(sec.locked ? t("lockOn") : t("lockOff"))}">${icon(sec.locked ? "lock" : "unlock")}</button>
+            <button type="button" class="sec-btn rewish-btn" ${sec.locked ? "disabled" : ""} title="${escapeHtml(t("localRewishBtn"))}">${icon("tune")}</button>
+            ${canDeleteSec ? '<button type="button" class="sec-btn del-sec-btn" title="删除本段落">' + icon("trash") + '</button>' : ""}
           </div>
         </div>
+        ${contour(sec)}
         <div class="sec-energy-row">
           <span>Energy</span>
           <div class="sec-energy-track"><div class="sec-energy-fill" style="width:${energyPct}%"></div></div>
@@ -4048,6 +4780,16 @@
         selectSection(sec.id);
         startPlayback(sec.id);
       });
+      card.querySelector(".dup-sec-btn")?.addEventListener("click", () => {
+        directorCall({ action: "duplicate_section", section_id: sec.id });
+      });
+      card.querySelector(".mod-sec-btn")?.addEventListener("click", () => {
+        const nextOffset = Number(sec.key_offset_semitones || 0) !== 0 ? 0 : 2;
+        directorCall({ action: "modulate_section", section_id: sec.id, key_offset_semitones: nextOffset });
+      });
+      card.querySelector(".del-sec-btn")?.addEventListener("click", () => {
+        directorCall({ action: "remove_section", section_id: sec.id });
+      });
       card.querySelector(".lock-btn")?.addEventListener("click", () => toggleSectionLock(sec.id));
       card.querySelector(".rewish-btn")?.addEventListener("click", () => openRewishModal(sec.id));
 
@@ -4058,12 +4800,18 @@
           const chordObj = sec.chords?.[cIdx];
           if (chordObj) {
             synth.previewChord(chordObj.midi_voicing || [60, 64, 67], chordObj.symbol);
+            chordColors(sec,cIdx).catch(err=>showToast(err.message,"warn"));
             btn.classList.add("strum-flash");
             global.setTimeout(() => btn.classList.remove("strum-flash"), 280);
           }
         });
       });
 
+      card?.querySelector?.(".comping-select")?.addEventListener("change",e=>{
+        if(sec.locked) return;
+        sec.comping_style=e.target.value;
+        scheduleBlueprintSave({sections:bp.sections});
+      });
       grid.appendChild(card);
     }
   }
@@ -4118,14 +4866,15 @@
         chip.title = tok.issue_hint || `${tok.text} (${tok.phonetic || tok.lang}) · ${midiToNoteName(tok.midi_pitch)}`;
         chip.innerHTML = `
           <span class="tok-text">${escapeHtml(tok.text)}</span>
-          <span class="tok-phonetic">${escapeHtml(tok.phonetic || tok.lang)}</span>
+          <span class="tok-phonetic">${escapeHtml(tok.phonetic_override || tok.phonetic || tok.lang)}</span>
           <span class="tok-meta-row">
             <span class="tok-tone-pill">${escapeHtml(toneBadgeText(tok))}</span>
             <span class="tok-pitch">${escapeHtml(midiToNoteName(tok.midi_pitch))}</span>
           </span>
           ${isConflict && tok.issue_hint ? `<span class="tok-hint">${escapeHtml(tok.issue_hint.slice(0, 42))}</span>` : ""}
         `;
-        chip.addEventListener("click", () => {
+        chip?.addEventListener("click", () => {
+          if (!sec.locked) editToken(tok);
           synth.previewNote(Number(tok.midi_pitch || 64), "vocal");
         });
         ribbon.appendChild(chip);
@@ -4141,8 +4890,14 @@
       row.innerHTML = `
         <span class="lyric-line-idx">${String(idx + 1).padStart(2, "0")}</span>
         <input type="text" class="lyric-line-input" data-line-idx="${idx}" value="${escapeHtml(line)}" ${sec.locked ? "disabled" : ""}>
+        <button type="button" class="btn-subtle btn-xs" data-rhyme-end ${sec.locked?"disabled":""}>韵 · ${escapeHtml(line.match(/[a-z']+|[一-龥ぁ-ヿ]/gi)?.at(-1)||"—")}</button>
         <button type="button" class="btn-subtle btn-xs rewrite-line-btn" data-line-idx="${idx}" ${sec.locked ? "disabled" : ""}>${escapeHtml(t("rewriteLineBtn"))}</button>
       `;
+      row?.querySelector?.("[data-rhyme-end]")?.addEventListener?.("click",()=>{
+        const end=(idx+1)*sec.bars*barLength()/lines.length;
+        const tok=tokens.filter(t=>t.beat_start<end).at(-1);
+        if(tok&&!sec.locked)editToken(tok);
+      });
       row.querySelector(".rewrite-line-btn")?.addEventListener("click", () => {
         openRewishModal(sec.id, `精修重写第 ${idx + 1} 句歌词，保留具象生活物件意象并贴合当前旋律重音`);
       });
@@ -4152,15 +4907,38 @@
 
   // --- TAB 3: Piano Roll + MusePattern DSL + 16-Step Drum Matrix ---
   function renderPianoRollTab() {
+    global.MusePerformance?.sync?.();
     const sec = getActiveSection();
     if (!sec) return;
+    const picker = byId("roll-track");
+    if (picker) {
+      const tracks = (getBlueprint()?.tracks_mix || []).filter(tr => !["drums","perc"].includes(inferTrackRoleJs(tr.name,tr.role)));
+      picker.innerHTML = tracks.map(tr => {
+        const layer = Object.hasOwn(layers,tr.name) ? layers[tr.name] : "track:"+tr.name;
+        return `<option value="${escapeHtml(layer)}">${escapeHtml(tr.label || tr.name)}</option>`;
+      }).join("");
+      if (!tracks.some(tr => tr.name === rollTrackName())) state.rollLayer = picker.value || "melody_notes";
+      picker.value = state.rollLayer;
+    }
     const dslEl = document.getElementById("musepattern-input");
     if (dslEl && document.activeElement !== dslEl) {
-      dslEl.value = sec.pattern_dsl || "";
+      dslEl.value = state.rollLayer === "melody_notes" ? sec.pattern_dsl || "" : (sec.track_patterns?.[rollTrackName()] || "");
     }
     document.querySelectorAll(".layer-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.layer === state.rollLayer);
     });
+    if (typeof global.EventSource === "function" && state.activeTab === "pianoroll" &&
+        state.rollLayer !== "melody_notes" && dslEl && !state.currentProject?.isSandbox && !state.transport.playing) {
+      const track = rollTrackName();
+      const pid = state.currentProject?.project_id;
+      const prior = dslEl.value;
+      apiRequest(`/api/projects/${encodeURIComponent(pid)}/pattern-sync`,{
+        method:"POST",body:{preview:true,track_name:track,section_id:sec.id,direction:"notes_to_dsl"}
+      }).then(data => {
+        if (getActiveSection() === sec && track === rollTrackName() && dslEl.value === prior && document.activeElement !== dslEl)
+          dslEl.value = data.pattern_dsl || "";
+      }).catch(err => showToast(err.message,"warn"));
+    }
     renderDrumMatrix(sec);
     drawPianoRoll();
   }
@@ -4168,13 +4946,19 @@
   function renderDrumMatrix(sec) {
     const container = document.getElementById("drum-matrix");
     if (!container || !sec) return;
-    const grid = sec.drum_grid || {};
-    const lanes = ["kick", "snare", "chh", "ohh", "clap"];
+    const key = byId("drum-mode")?.value === "drum_fill_grid" ? "drum_fill_grid" : "drum_grid";
+    const grid = sec[key] || {};
+    const count = barLength()*4;
+    const enable = byId("fill-enabled");
+    if (enable) { enable.checked = Boolean(sec.has_drum_fill); enable.disabled = Boolean(sec.locked); }
+    container.style?.setProperty?.("--steps", count);
+    const heading = document.querySelector?.('[data-i18n="drumMatrixTitle"]');
+    if (heading) heading.textContent = t("drumMatrixTitle").replace("16",count);
+    const lanes = ["kick", "snare", "chh", "ohh", "clap", "tom", "rim", "crash"];
     container.innerHTML = "";
 
     for (const lane of lanes) {
-      const steps = Array.isArray(grid[lane]) && grid[lane].length === 16 ? grid[lane] : new Array(16).fill(0);
-      grid[lane] = steps;
+      const steps = Array.from({length:count},(_,i) => grid[lane]?.[i] || 0);
 
       const row = document.createElement("div");
       row.className = "drum-row";
@@ -4187,10 +4971,10 @@
       labelBtn.addEventListener("click", () => synth.previewDrum(lane));
       row.appendChild(labelBtn);
 
-      for (let s = 0; s < 16; s += 1) {
+      for (let s = 0; s < count; s += 1) {
         const pad = document.createElement("button");
         pad.type = "button";
-        pad.className = `drum-pad ${s % 4 === 0 ? "beat-head" : ""} ${steps[s] ? "active" : ""} ${
+        pad.className = `drum-pad ${s % accentSteps() === 0 ? "beat-head" : ""} ${steps[s] ? "active" : ""} ${
           state.transport.playingSectionId === sec.id && state.transport.stepInBar === s ? "step-cursor" : ""
         }`;
         pad.dataset.lane = lane;
@@ -4202,6 +4986,12 @@
             return;
           }
           steps[s] = steps[s] ? 0 : 1;
+          grid[lane] = steps;
+          sec[key] = grid;
+          if (key === "drum_fill_grid") {
+            sec.has_drum_fill = true;
+            if (enable) enable.checked = true;
+          }
           pad.classList.toggle("active", Boolean(steps[s]));
           if (steps[s]) {
             synth.previewDrum(lane);
@@ -4216,69 +5006,24 @@
   }
 
   // --- TAB 4: Printable A4 Lead Sheet & Rotating Vinyl Lyric Card ---
+  let sheetSeq=0, _tokenPatch=false;
+  async function engrave(printNow=false) {
+    const paper=byId("live-leadsheet-paper"), bp=getBlueprint();
+    if(!paper || !bp) return;
+    const seq=++sheetSeq;
+    try {
+      const result=await apiRequest("/api/lead-sheet/"+(byId("sheet-mode")?.value||"dual"),{method:"POST",body:bp});
+      if(seq!==sheetSeq || bp!==getBlueprint()) return;
+      paper.innerHTML=result.svg;
+      if(printNow) global.print?.();
+    } catch(e) { if(seq===sheetSeq) paper.textContent=e.message; }
+  }
+
   function renderPreviewTab() {
     const bp = getBlueprint();
     if (!bp) return;
 
-    // 1. Live A4 Lead Sheet Engraving
-    const paper = document.getElementById("live-leadsheet-paper");
-    const modeTag = document.getElementById("leadsheet-mode-tag");
-    if (modeTag) {
-      modeTag.textContent = state.artifactUrls.lead_sheet_html ? "Exported HTML Ready" : "Live Engraving";
-    }
-    if (paper) {
-      const qa = state.currentProject?.qa_report || {};
-      const qaLabel = qa.overall_score !== undefined ? `QA ${qa.passed ? "PASS" : "CHECK"} · ${qa.overall_score}` : "White-Box Draft";
-      let barNum = 1;
-      const sectionsHtml = (bp.sections || [])
-        .map((sec) => {
-          const dslBars = String(sec.pattern_dsl || "")
-            .split("|")
-            .map((x) => x.trim());
-          const cells = [];
-          for (let b = 0; b < sec.bars; b += 1) {
-            const chord = sec.chords?.[b % Math.max(1, (sec.chords || []).length)]?.symbol || bp.key_root;
-            const jianpu = dslBars[b] || "0 - - -";
-            const toks = (sec.lyric_tokens || []).filter(
-              (tk) => tk.beat_start >= b * 4 - 0.05 && tk.beat_start < (b + 1) * 4 - 0.05
-            );
-            const sep = toks.some((tk) => tk.lang === "en") ? " " : "";
-            const lyricStr = toks.length
-              ? toks.map((tk) => tk.text).join(sep)
-              : sec.lyrics_lines?.length
-                ? "（呼吸）"
-                : "—";
-            const phonStr = toks.map((tk) => tk.phonetic).filter(Boolean).join(" ");
-            cells.push(`
-              <div class="a4-bar-cell">
-                <div class="a4-bar-top"><span>${escapeHtml(chord)}</span><span>#${barNum}</span></div>
-                <div class="a4-bar-jianpu">${escapeHtml(jianpu)}</div>
-                <div class="a4-bar-lyric">${escapeHtml(lyricStr)}</div>
-                ${phonStr ? `<div class="a4-bar-phon">${escapeHtml(phonStr)}</div>` : ""}
-              </div>
-            `);
-            barNum += 1;
-          }
-          return `
-            <div class="a4-sec-block">
-              <div class="a4-sec-title">[${escapeHtml(sec.kind)}] ${escapeHtml(sec.label)} · ${sec.bars} Bars</div>
-              <div class="a4-bar-grid">${cells.join("")}</div>
-            </div>
-          `;
-        })
-        .join("");
-
-      paper.innerHTML = `
-        <div class="a4-header">
-          <div>
-            <h3 class="a4-title">${escapeHtml(bp.title)}</h3>
-            <div class="a4-meta">1=${escapeHtml(bp.key_root)} (${escapeHtml(bp.scale_mode)}) · ${bp.bpm} BPM · ${escapeHtml(bp.time_sig)} · ${escapeHtml(bp.language_mode)}</div>
-          </div>
-          <div class="a4-meta">${escapeHtml(qaLabel)}</div>
-        </div>
-        ${sectionsHtml}
-      `;
-    }
+    if(state.activeTab==="preview") void engrave();
 
     // 2. Rotating Vinyl Lyric Card
     const vTitle = document.getElementById("vinyl-label-title");
@@ -4298,7 +5043,7 @@
         });
       }
       if (!lyricItems.length) {
-        vLyrics.innerHTML = `<div class="vinyl-lyric-line active-line">♪ Instrumental Obsidian Aurora Session ♪</div>`;
+        vLyrics.innerHTML = `<div class="vinyl-lyric-line active-line">Instrumental Obsidian Aurora Session </div>`;
       } else {
         vLyrics.innerHTML = lyricItems
           .map(
@@ -4318,78 +5063,91 @@
     const secRows = rows.filter((r) => r.dataset.secId === sectionId);
     if (!secRows.length) return;
     const sec = getBlueprint()?.sections?.find((s) => s.id === sectionId);
-    const totalBeats = Math.max(4, Number(sec?.bars || 4) * 4);
+    const totalBeats = Math.max(barLength(), Number(sec?.bars || 4) * barLength());
     const lineIdx = Math.min(secRows.length - 1, Math.floor((sectionBeat / totalBeats) * secRows.length));
     rows.forEach((r) => r.classList.remove("active-line"));
     secRows[lineIdx]?.classList.add("active-line");
   }
 
-  // --- BOTTOM DOCK: 5-Track Mixer + Gate QA Master Panel ---
+  // --- BOTTOM DOCK: multitrack mixer and master bus ---
   function renderMixerDock() {
     const bp = getBlueprint();
     const wrap = document.getElementById("mixer-strips");
     if (!bp || !wrap) return;
+    const preset=byId("master-preset");
+    if (preset) preset.value=bp.master_preset || "studio_warm";
     const tracks = bp.tracks_mix || [];
     wrap.innerHTML = "";
 
     for (const tr of tracks) {
+      const trackNameRaw = String(tr.name || "track");
+      const trackRole = inferTrackRoleJs(trackNameRaw, tr.role);
+      const isRemovable = !CANONICAL_CORE_TRACKS.has(trackNameRaw);
+
       const strip = document.createElement("div");
       strip.className = "mixer-strip";
       strip.dataset.track = tr.name;
+      strip.dataset.role = trackRole;
 
-      const trackNameRaw = String(tr.name || "track");
       const trackSlug = trackNameRaw.replace(/[^a-zA-Z0-9_-]/g, "_");
       const trackDisplay = String(tr.label || tr.name || "Track");
       const gainVal = Number(tr.gain_db ?? 0);
       const gainStr = `${gainVal >= 0 ? "+" : ""}${gainVal.toFixed(1)}dB`;
-      const panVal = Number(tr.pan || 0);
-      const panStr = Math.abs(panVal) < 0.05 ? "C" : panVal < 0 ? `L${Math.round(-panVal * 100)}` : `R${Math.round(panVal * 100)}`;
-      const panAccessible = Math.abs(panVal) < 0.05 ? "Center" : panVal < 0 ? `Left ${Math.round(-panVal * 100)}%` : `Right ${Math.round(panVal * 100)}%`;
-      const revPct = Math.round((tr.reverb_send ?? 0.2) * 100);
-      const duckPct = Math.round((tr.sidechain_duck ?? 0) * 100);
-      const eqLowVal = Number(tr.eq_low_db ?? 0);
-      const eqHighVal = Number(tr.eq_high_db ?? 0);
+      const instOptions = getTrackInstrumentOptions(trackNameRaw, tr.instrument || "", trackRole);
+      const instOptionsHtml = instOptions
+        .map((opt) => `<option value="${escapeHtml(opt.id)}" ${opt.id === tr.instrument ? "selected" : ""}>${escapeHtml(opt.label)}</option>`)
+        .join("");
 
+      const knob = (label, input, initial = 0) => `
+        <label class="knob" data-default="${initial}">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="16" cy="16" r="13" pathLength="100" stroke-dasharray="75 25" transform="rotate(135 16 16)"/>
+            <circle class="knob-value" cx="16" cy="16" r="13" pathLength="100" transform="rotate(135 16 16)"/>
+            <circle class="knob-body" cx="16" cy="16" r="9.7"/>
+            <path class="pointer" d="M16 8v5"/>
+          </svg>${input}<span>${label}</span><output></output>
+        </label>`;
       strip.innerHTML = `
         <div class="strip-head">
           <div class="strip-name-block">
-            <div class="strip-title">${escapeHtml(trackDisplay)}</div>
-            <div class="strip-inst">${escapeHtml(tr.instrument || "")}</div>
+            <div class="strip-title-row">
+              <div class="strip-title" title="${escapeHtml(trackDisplay)}"><b>${String(tracks.indexOf(tr)+1).padStart(2,"0")}</b>${escapeHtml(trackDisplay.split(/[(（]/)[0])}</div>
+              ${isRemovable ? `<button type="button" class="ms-btn remove-track-btn" data-action="remove-track" aria-label="${escapeHtml(`Remove ${trackDisplay}`)}" title="移除该扩展轨道">${icon("trash")}</button>` : ""}
+            </div>
+            <select class="strip-inst-select" id="mix-${escapeHtml(trackSlug)}-instrument" data-action="instrument" aria-label="${escapeHtml(`${trackDisplay} ${t("instSwitchLabel")}`)}" title="${escapeHtml(t("instSwitchLabel"))}">
+              ${instOptionsHtml}
+            </select>
           </div>
           <div class="strip-controls-top">
+            <button class="ms-btn" type="button" data-action="fx" aria-label="${escapeHtml(trackDisplay)} FX">FX</button>
             <button type="button" class="ms-btn mute ${tr.mute ? "active" : ""}" data-action="mute" aria-label="${escapeHtml(`${trackDisplay} Mute`)}" aria-pressed="${tr.mute ? "true" : "false"}">M</button>
             <button type="button" class="ms-btn solo ${tr.solo ? "active" : ""}" data-action="solo" aria-label="${escapeHtml(`${trackDisplay} Solo`)}" aria-pressed="${tr.solo ? "true" : "false"}">S</button>
-            <button type="button" class="reroll-btn" data-action="reroll" aria-label="${escapeHtml(`${trackDisplay} ${t("rerollTrackBtn")}`)}" title="Reroll this track via LEGO Pipeline">${escapeHtml(t("rerollTrackBtn"))}</button>
+            <button type="button" class="reroll-btn" data-action="reroll" aria-label="${escapeHtml(`${trackDisplay} ${t("rerollTrackBtn")}`)}" title="${escapeHtml(t("rerollTrackBtn"))}">${icon("retry")}</button>
           </div>
         </div>
-        <div class="vu-bar-track"><div class="vu-bar-fill" id="vu-${escapeHtml(trackSlug)}"></div></div>
-        <div class="strip-sliders">
-          <div class="slider-item full-span">
-            <div class="slider-label-row"><label for="mix-${escapeHtml(trackSlug)}-gain_db">${escapeHtml(t("volLabel"))}</label><span class="slider-val" data-val="gain_db">${gainStr}</span></div>
-            <input type="range" id="mix-${escapeHtml(trackSlug)}-gain_db" name="mix_${escapeHtml(trackSlug)}_gain_db" class="daw-range" data-param="gain_db" aria-label="${escapeHtml(`${trackDisplay} ${t("volLabel")}`)}" aria-valuetext="${escapeHtml(gainStr)}" min="-24" max="6" step="0.5" value="${gainVal}">
-          </div>
-          <div class="slider-item">
-            <div class="slider-label-row"><label for="mix-${escapeHtml(trackSlug)}-pan">${escapeHtml(t("panLabel"))}</label><span class="slider-val" data-val="pan">${panStr}</span></div>
-            <input type="range" id="mix-${escapeHtml(trackSlug)}-pan" name="mix_${escapeHtml(trackSlug)}_pan" class="daw-range" data-param="pan" aria-label="${escapeHtml(`${trackDisplay} ${t("panLabel")}`)}" aria-valuetext="${escapeHtml(panAccessible)}" min="-1" max="1" step="0.05" value="${panVal}">
-          </div>
-          <div class="slider-item">
-            <div class="slider-label-row"><label for="mix-${escapeHtml(trackSlug)}-reverb_send">${escapeHtml(t("revLabel"))}</label><span class="slider-val" data-val="reverb_send">${revPct}%</span></div>
-            <input type="range" id="mix-${escapeHtml(trackSlug)}-reverb_send" name="mix_${escapeHtml(trackSlug)}_reverb_send" class="daw-range" data-param="reverb_send" aria-label="${escapeHtml(`${trackDisplay} ${t("revLabel")}`)}" aria-valuetext="${revPct}%" min="0" max="1" step="0.02" value="${Number(tr.reverb_send ?? 0.2)}">
-          </div>
-          <div class="slider-item">
-            <div class="slider-label-row"><label for="mix-${escapeHtml(trackSlug)}-eq_low_db">${escapeHtml(t("eqLowLabel"))}/${escapeHtml(t("eqHighLabel"))}</label><span class="slider-val" data-val="eq_high_db">${eqLowVal.toFixed(0)}/${eqHighVal.toFixed(0)}</span></div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-              <input type="range" id="mix-${escapeHtml(trackSlug)}-eq_low_db" name="mix_${escapeHtml(trackSlug)}_eq_low_db" class="daw-range" data-param="eq_low_db" aria-label="${escapeHtml(`${trackDisplay} ${t("eqLowLabel")}`)}" aria-valuetext="${eqLowVal.toFixed(0)} dB" min="-12" max="12" step="1" value="${eqLowVal}" title="EQ Low dB">
-              <input type="range" id="mix-${escapeHtml(trackSlug)}-eq_high_db" name="mix_${escapeHtml(trackSlug)}_eq_high_db" class="daw-range" data-param="eq_high_db" aria-label="${escapeHtml(`${trackDisplay} ${t("eqHighLabel")}`)}" aria-valuetext="${eqHighVal.toFixed(0)} dB" min="-12" max="12" step="1" value="${eqHighVal}" title="EQ High dB">
-            </div>
-          </div>
-          <div class="slider-item">
-            <div class="slider-label-row"><label for="mix-${escapeHtml(trackSlug)}-sidechain_duck">${escapeHtml(t("duckLabel"))}</label><span class="slider-val" data-val="sidechain_duck">${duckPct}%</span></div>
-            <input type="range" id="mix-${escapeHtml(trackSlug)}-sidechain_duck" name="mix_${escapeHtml(trackSlug)}_sidechain_duck" class="daw-range" data-param="sidechain_duck" aria-label="${escapeHtml(`${trackDisplay} ${t("duckLabel")}`)}" aria-valuetext="${duckPct}%" min="0" max="0.9" step="0.05" value="${Number(tr.sidechain_duck ?? 0)}">
-          </div>
+        <div class="knob-bank">
+          ${knob("PAN", `<input type="range" id="mix-${escapeHtml(trackSlug)}-pan" name="mix_${escapeHtml(trackSlug)}_pan" data-param="pan" aria-label="${escapeHtml(`${trackDisplay} PAN`)}" aria-valuetext="${Number(tr.pan ?? 0)}" min="-1" max="1" step="0.01" value="${Number(tr.pan ?? 0)}">`, 0)}
+          ${knob("LOW", `<input type="range" id="mix-${escapeHtml(trackSlug)}-eq_low_db" name="mix_${escapeHtml(trackSlug)}_eq_low_db" data-param="eq_low_db" aria-label="${escapeHtml(`${trackDisplay} LOW`)}" aria-valuetext="${Number(tr.eq_low_db ?? 0)}" min="-12" max="12" step="0.1" value="${Number(tr.eq_low_db ?? 0)}">`, 0)}
+          ${knob("REV", `<input type="range" id="mix-${escapeHtml(trackSlug)}-reverb_send" name="mix_${escapeHtml(trackSlug)}_reverb_send" data-param="reverb_send" aria-label="${escapeHtml(`${trackDisplay} REV`)}" aria-valuetext="${Number(tr.reverb_send ?? 0.2)}" min="0" max="1" step="0.01" value="${Number(tr.reverb_send ?? 0.2)}">`, 0.2)}
+          ${knob("MID", `<input type="range" id="mix-${escapeHtml(trackSlug)}-eq_mid_db" name="mix_${escapeHtml(trackSlug)}_eq_mid_db" data-param="eq_mid_db" aria-label="${escapeHtml(`${trackDisplay} MID`)}" aria-valuetext="${Number(tr.eq_mid_db ?? 0)}" min="-12" max="12" step="0.1" value="${Number(tr.eq_mid_db ?? 0)}">`, 0)}
+          ${knob("DUCK", `<input type="range" id="mix-${escapeHtml(trackSlug)}-sidechain_duck" name="mix_${escapeHtml(trackSlug)}_sidechain_duck" data-param="sidechain_duck" aria-label="${escapeHtml(`${trackDisplay} DUCK`)}" aria-valuetext="${Number(tr.sidechain_duck ?? 0)}" min="0" max="0.9" step="0.01" value="${Number(tr.sidechain_duck ?? 0)}">`, 0)}
+          ${knob("HIGH", `<input type="range" id="mix-${escapeHtml(trackSlug)}-eq_high_db" name="mix_${escapeHtml(trackSlug)}_eq_high_db" data-param="eq_high_db" aria-label="${escapeHtml(`${trackDisplay} HIGH`)}" aria-valuetext="${Number(tr.eq_high_db ?? 0)}" min="-12" max="12" step="0.1" value="${Number(tr.eq_high_db ?? 0)}">`, 0)}
         </div>
+        <div class="gain-rail">
+          <input type="range" class="gain-fader" id="mix-${escapeHtml(trackSlug)}-gain_db" name="mix_${escapeHtml(trackSlug)}_gain_db" data-param="gain_db" aria-orientation="vertical" aria-label="${escapeHtml(`${trackDisplay} ${t("volLabel")}`)}" aria-valuetext="${escapeHtml(gainStr)}" min="-24" max="6" step="0.1" value="${gainVal}">
+          <div class="gain-ruler" aria-hidden="true"><i>+6</i><i>0</i><i>−6</i><i>−12</i><i>−18</i><i>−24</i></div>
+          <div class="led-meter vertical"><i id="vu-${escapeHtml(trackSlug)}"></i></div>
+        </div>
+        <output class="gain-label" data-val="gain_db">${gainStr}</output>
       `;
 
+      strip?.querySelector?.('[data-action="fx"]')?.addEventListener("click",()=>editFx(tr));
+      strip.querySelector('[data-action="instrument"]')?.addEventListener("change", (ev) => {
+        const nextInst = String(ev.target?.value || tr.instrument || "");
+        if (!nextInst || nextInst === tr.instrument) return;
+        updateMixTrack(tr.name, { instrument: nextInst });
+        auditionTrackInstrument(tr.name, nextInst, trackRole);
+      });
       strip.querySelector('[data-action="mute"]')?.addEventListener("click", () => {
         updateMixTrack(tr.name, { mute: !tr.mute });
       });
@@ -4399,37 +5157,65 @@
       strip.querySelector('[data-action="reroll"]')?.addEventListener("click", () => {
         rerollTrack(tr.name, null);
       });
+      strip.querySelector('[data-action="remove-track"]')?.addEventListener("click", () => {
+        if (state.currentProject?.isSandbox) {
+          bp.tracks_mix = bp.tracks_mix.filter((x) => x.name !== tr.name);
+          synth.setBlueprint(bp);
+          renderMixerDock();
+          renderTopBarState();
+        } else {
+          directorCall({ action: "remove_track", track_name: tr.name });
+        }
+      });
 
       strip.querySelectorAll("input[data-param]").forEach((inp) => {
+        const dial = inp.closest?.(".knob");
+        const key = inp.dataset.param;
+        function paint() {
+          const value = Number(inp.value);
+          const fraction = (value - Number(inp.min)) / (Number(inp.max) - Number(inp.min));
+          const label = key === "pan" ? (value === 0 ? "C" : (value < 0 ? "L " : "R ") + Math.round(100*Math.abs(value)))
+            : key.endsWith("_db") ? value.toFixed(1)+" dB" : Math.round(value*100)+"%";
+          inp.setAttribute("aria-valuetext",label);
+          const out = dial ? dial.querySelector("output") : strip.querySelector('[data-val="gain_db"]');
+          if (out) out.textContent = label;
+          dial?.style?.setProperty?.("--angle", (-135+270*fraction)+"deg");
+          dial?.querySelector(".knob-value")?.setAttribute("stroke-dasharray", `${75*fraction} 100`);
+        }
+        function move(value, commit) {
+          inp.value = String(value);
+          inp.dispatchEvent(new Event("input",{bubbles:true}));
+          if (commit) inp.dispatchEvent(new Event("change",{bubbles:true}));
+        }
+        paint();
         inp.addEventListener("input", () => {
-          const p = inp.dataset.param;
-          const v = Number(inp.value);
-          tr[p] = v;
+          tr[key] = Number(inp.value);
           synth.applyTracksMix(bp.tracks_mix);
-
-          // Fast local readout + aria-valuetext update without destroying slider focus
-          if (p === "gain_db") {
-            const label = `${v >= 0 ? "+" : ""}${v.toFixed(1)}dB`;
-            const out = strip.querySelector('[data-val="gain_db"]');
-            if (out) out.textContent = label;
-            inp.setAttribute("aria-valuetext", label);
-          } else if (p === "pan") {
-            const shortPan = Math.abs(v) < 0.05 ? "C" : v < 0 ? `L${Math.round(-v * 100)}` : `R${Math.round(v * 100)}`;
-            const accPan = Math.abs(v) < 0.05 ? "Center" : v < 0 ? `Left ${Math.round(-v * 100)}%` : `Right ${Math.round(v * 100)}%`;
-            const out = strip.querySelector('[data-val="pan"]');
-            if (out) out.textContent = shortPan;
-            inp.setAttribute("aria-valuetext", accPan);
-          } else if (p === "reverb_send" || p === "sidechain_duck") {
-            const pctStr = `${Math.round(v * 100)}%`;
-            const out = strip.querySelector(`[data-val="${p}"]`);
-            if (out) out.textContent = pctStr;
-            inp.setAttribute("aria-valuetext", pctStr);
-          } else if (p === "eq_low_db" || p === "eq_high_db") {
-            const out = strip.querySelector('[data-val="eq_high_db"]');
-            if (out) out.textContent = `${Number(tr.eq_low_db ?? 0).toFixed(0)}/${Number(tr.eq_high_db ?? 0).toFixed(0)}`;
-            inp.setAttribute("aria-valuetext", `${v.toFixed(0)} dB`);
-          }
+          paint();
         });
+        inp.addEventListener("dblclick", e => { e.preventDefault(); move(Number(dial?.dataset.default || 0),true); });
+        if (dial) {
+          let start = null;
+          inp.addEventListener("pointerdown",e => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            inp.focus({preventScroll:true});
+            start = {y:e.clientY, v:Number(inp.value)};
+            inp.setPointerCapture(e.pointerId);
+          });
+          inp.addEventListener("pointermove",e => {
+            if (!start) return;
+            move(start.v+(start.y-e.clientY)*(inp.max-inp.min)/(e.shiftKey?800:120),false);
+          });
+          inp.addEventListener("lostpointercapture",() => {
+            if (start && start.v !== Number(inp.value)) inp.dispatchEvent(new Event("change",{bubbles:true}));
+            start = null;
+          });
+          inp.addEventListener("wheel",e => {
+            e.preventDefault();
+            move(Number(inp.value)-Math.sign(e.deltaY)*Number(inp.step),true);
+          },{passive:false});
+        }
         inp.addEventListener("change", () => {
           scheduleBlueprintSave({ tracks_mix: bp.tracks_mix });
           emitChange("mixer");
@@ -4437,6 +5223,28 @@
       });
 
       wrap.appendChild(strip);
+    }
+
+    if (tracks.length < MAX_MIXER_TRACKS) {
+      const addCard = document.createElement("div");
+      addCard.className = "add-track-strip";
+      const allOpts = getAllCatalogInstrumentsFormatted()
+        .map((opt) => `<option value="${escapeHtml(opt.id)}">${escapeHtml(opt.label)}</option>`)
+        .join("");
+      addCard.innerHTML = `
+        <div class="add-track-title">${escapeHtml(t("addTrackBtn"))} (${tracks.length}/${MAX_MIXER_TRACKS})</div>
+        <select id="add-track-inst-select" class="strip-inst-select" aria-label="Select instrument for new track">
+          ${allOpts}
+        </select>
+        <button type="button" id="btn-add-track" class="btn-aurora btn-xs" style="width:100%">
+          ${escapeHtml(t("addTrackBtn"))}
+        </button>
+      `;
+      addCard.querySelector("#btn-add-track")?.addEventListener("click", () => {
+        const inst = addCard.querySelector("#add-track-inst-select")?.value || "violin_solo";
+        directorCall({ action: "add_track", instrument: inst });
+      });
+      wrap.appendChild(addCard);
     }
   }
 
@@ -4470,19 +5278,20 @@
     const g1 = qa.gates?.G1_true_peak;
     const g2 = qa.gates?.G2_loudness_dynamics;
     const g3 = qa.gates?.G3_harmonic_alignment;
-    const g4 = qa.gates?.G4_prosody_and_cliche;
+    const g4 = state.liveG4 ?? qa.gates?.G4_prosody_and_cliche;
 
     const map = [
       ["G1_true_peak", "gate-val-g1", g1 ? `${g1.true_peak_dbtp}dB` : "—"],
       ["G2_loudness_dynamics", "gate-val-g2", g2 ? `${g2.integrated_lufs}LU` : "—"],
       ["G3_harmonic_alignment", "gate-val-g3", g3 ? `${Math.round((g3.in_harmony_ratio ?? 1) * 100)}%` : "—"],
       ["G4_prosody_and_cliche", "gate-val-g4", g4 ? `${g4.score}` : "—"],
+      ["G5_acoustic_clarity","gate-val-g5",qa.gates?.G5_acoustic_clarity?.score ?? "—"],
     ];
 
     for (const [gKey, valId, text] of map) {
-      const chip = document.querySelector(`.gate-chip[data-gate="${gKey}"]`);
+      const chip = document.querySelector?.(`.gate-chip[data-gate="${gKey}"]`);
       const valEl = document.getElementById(valId);
-      const gObj = qa.gates?.[gKey];
+      const gObj = gKey==="G4_prosody_and_cliche" ? g4 : qa.gates?.[gKey];
       if (valEl) valEl.textContent = text;
       if (chip) {
         chip.classList.toggle("pass", Boolean(gObj && gObj.passed));
@@ -4497,7 +5306,7 @@
       } else if (qa.warnings && qa.warnings.length) {
         summaryEl.textContent = qa.warnings.join(" | ");
       } else {
-        summaryEl.textContent = `✓ G1–G4 All Passed · Hash ${qa.blueprint_hash || ""} · ${g2?.integrated_lufs ?? ""} LUFS`;
+        summaryEl.textContent = `G1–G5 All Passed · Hash ${qa.blueprint_hash || ""} · ${g2?.integrated_lufs ?? ""} LUFS`;
       }
     }
   }
@@ -4539,7 +5348,7 @@
       for (const sec of bp.sections || []) {
         const opt = document.createElement("option");
         opt.value = sec.id;
-        opt.textContent = `[${sec.kind}] ${sec.label}${sec.locked ? " 🔒" : ""}`;
+        opt.textContent = `[${sec.kind}] ${sec.label}${sec.locked ? " " : ""}`;
         sel.appendChild(opt);
       }
     }
@@ -4573,20 +5382,156 @@
   }
 
   async function openEnginesModal() {
+    const select = byId("repaint-section");
+    if (select) {
+      select.innerHTML = "";
+      for (const sec of getBlueprint()?.sections || []) {
+        if (!sec.locked) select.add(new Option(sec.label,sec.id,false,sec.id === state.activeSectionId));
+      }
+    }
     openModal("modal-engines");
     await refreshEnginesModalContent();
   }
 
-  async function refreshEnginesModalContent() {
+  async function freeGpuVram() {
     try {
-      state.enginesStatus = await apiRequest("/api/engines/status");
-    } catch (_e) {}
+      const res = await apiRequest("/api/engines/free-vram", { method: "POST", body: {} });
+      state.enginesStatus = res;
+      if (res?.instrument_catalog) {
+        state.instrumentCatalog = res.instrument_catalog;
+      }
+      renderEngineCapsule();
+      await refreshEnginesModalContent(true);
+      const evicted = res?.free_result?.evicted_model;
+      const freeGb = res?.core2_local_gpu_worker?.vram_free_gb ?? res?.free_result?.vram_free_gb;
+      if (res?.free_result?.online === false) {
+        showToast(t("gpuOfflineHint"), "warn", 2600);
+      } else {
+        showToast(
+          evicted
+            ? `Evicted ${evicted} · Free VRAM: ${freeGb ?? "—"} GB`
+            : `GPU VRAM cache cleared · Free VRAM: ${freeGb ?? "—"} GB`,
+          "info",
+          2600
+        );
+      }
+      return res;
+    } catch (err) {
+      showToast(`VRAM release failed: ${err.message}`, "error", 3200);
+      return null;
+    }
+  }
+
+  async function setGpuIdlePolicy(idleUnloadSec) {
+    try {
+      const res = await apiRequest("/api/engines/idle-policy", {
+        method: "POST",
+        body: { idle_unload_sec: Number(idleUnloadSec) },
+      });
+      state.enginesStatus = res;
+      renderEngineCapsule();
+      await refreshEnginesModalContent(true);
+      showToast(
+        Number(idleUnloadSec) > 0
+          ? `GPU Idle Auto-Unload: ${Number(idleUnloadSec)}s`
+          : `${t("gpuIdleOff")}`,
+        "info",
+        2200
+      );
+      return res;
+    } catch (err) {
+      showToast(`Failed to update GPU idle policy: ${err.message}`, "error", 3000);
+      return null;
+    }
+  }
+
+  async function refreshEnginesModalContent(skipFetch = false) {
+    if (!skipFetch) {
+      try {
+        state.enginesStatus = await apiRequest("/api/engines/status");
+        if (state.enginesStatus?.instrument_catalog) {
+          state.instrumentCatalog = state.enginesStatus.instrument_catalog;
+        }
+      } catch (_e) {}
+    }
     renderEngineCapsule();
 
+    const vramPanel = document.getElementById("gpu-vram-panel");
     const grid = document.getElementById("engines-status-grid");
     const poolBox = document.getElementById("pool-health-box");
     const engs = state.enginesStatus?.engines || {};
+    const gpu = state.enginesStatus?.core2_local_gpu_worker || {};
     const activeMode = state.currentProject?.engine_mode || "symbolic_whitebox";
+    const info=state.enginesStatus;
+    const label=byId("tier-recommend"), picker=byId("engine-tier");
+    if(label) label.textContent="AI 模型显存 · "+(info?.hardware_gb||0)+" GB / 推荐 Tier "+(info?.recommended_tier??0);
+    if(picker) picker.value=String(info?.providers?.tier??-1);
+    for(const [id,key] of [["gpu_token","gpu"],["llm_key","llm"]]){
+      const input=byId(id);
+      if(input) input.placeholder=info?.providers?.[key]?.mask||"尚未配置";
+    }
+
+    if (vramPanel) {
+      if (!gpu.online) {
+        vramPanel.innerHTML = `
+          <div class="gpu-vram-top">
+            <div class="gpu-vram-title"><span class="status-led warn"></span><span>Core 2 Local GPU (:8019)</span></div>
+            <span class="engine-tag standby">OFFLINE</span>
+          </div>
+          <div class="engine-desc">${escapeHtml(t("gpuOfflineHint"))}</div>
+        `;
+      } else {
+        const totalGb = Number(gpu.vram_total_gb || 8.0);
+        const freeGb = Number(gpu.vram_free_gb ?? totalGb);
+        const usedGb = Math.max(0, totalGb - freeGb);
+        const usedPct = totalGb > 0 ? Math.min(100, Math.round((usedGb / totalGb) * 100)) : 0;
+        const allocMb = Number(gpu.vram_allocated_mb || 0);
+        const resident = gpu.active_loaded_model || t("gpuModelEmpty");
+        const idleSec = Number(gpu.idle_unload_sec ?? 180);
+        const remSec = gpu.idle_remaining_sec != null ? ` (${Math.round(Number(gpu.idle_remaining_sec))}s left)` : "";
+        const idleChoices = [60, 180, 600, 0];
+        const selectOpts = idleChoices
+          .map((sec) => {
+            const label = sec === 0 ? t("gpuIdleOff") : `${sec}s (${Math.round(sec / 60)} min)`;
+            return `<option value="${sec}" ${Math.round(idleSec) === sec ? "selected" : ""}>${escapeHtml(label)}</option>`;
+          })
+          .join("");
+
+        vramPanel.innerHTML = `
+          <div class="gpu-vram-top">
+            <div class="gpu-vram-title">
+              <span class="status-led ok"></span>
+              <span>${escapeHtml(gpu.device_name || "Local CUDA GPU")} (:8019)</span>
+            </div>
+            <div class="gpu-vram-actions">
+              <label style="font-size:11px;color:var(--text-secondary);display:inline-flex;align-items:center;gap:4px">
+                <span>${escapeHtml(t("gpuIdleLabel"))}:</span>
+                <select id="gpu-idle-policy-select" class="strip-inst-select" style="width:auto;min-width:116px;height:22px;padding:1px 8px">
+                  ${selectOpts}
+                </select>
+              </label>
+              <button id="btn-free-gpu-vram" type="button" class="btn-subtle btn-xs" style="border-color:var(--aurora-cyan);color:var(--aurora-cyan)">
+                ${escapeHtml(t("freeVramBtn"))}
+              </button>
+            </div>
+          </div>
+          <div class="gpu-vram-meter">
+            <div class="gpu-vram-meter-fill ${usedPct >= 75 ? "high" : ""}" style="width:${usedPct}%"></div>
+          </div>
+          <div class="gpu-vram-meta">
+            <span>Resident: <strong>${escapeHtml(resident)}</strong>${escapeHtml(remSec)}</span>
+            <span>${escapeHtml(t("aiVramLabel"))}: <strong>${allocMb.toFixed(1)} MB</strong> · Free: <strong>${freeGb.toFixed(2)} / ${totalGb.toFixed(2)} GB</strong> (${100 - usedPct}% free)</span>
+          </div>
+        `;
+
+        vramPanel.querySelector("#btn-free-gpu-vram")?.addEventListener("click", () => {
+          freeGpuVram();
+        });
+        vramPanel.querySelector("#gpu-idle-policy-select")?.addEventListener("change", (ev) => {
+          setGpuIdlePolicy(Number(ev.target?.value || 0));
+        });
+      }
+    }
 
     if (grid) {
       grid.innerHTML = "";
@@ -4598,10 +5543,11 @@
             <span>${escapeHtml(spec.display_name || eid)}</span>
             <span class="engine-tag ${spec.ready ? "" : "standby"}">${spec.ready ? "READY" : "STANDBY"}</span>
           </div>
-          <div class="engine-desc">${escapeHtml(spec.license)} · ${escapeHtml(spec.core_tier)} · VRAM ${spec.vram_gb_min || 0}GB</div>
+          <div class="engine-desc">${escapeHtml(spec.license)} · ${escapeHtml(spec.core_tier)} · AI 模型显存 ${spec.min_vram_gb || 0} GB</div>
           <div class="engine-desc">${escapeHtml(spec.notes || "")}</div>
         `;
         card.addEventListener("click", () => {
+          if(spec.core_tier==="remote_gpu" && !spec.ready) return showToast("请先配置远程节点","warn");
           if (state.currentProject) {
             state.currentProject.engine_mode = eid;
             renderEngineCapsule();
@@ -4637,25 +5583,30 @@
       const zipBlocked = Boolean(res?.export_result?.release_zip_blocked);
       const origBlocked = Boolean(res?.export_result?.originality_blocked);
       if (zipBlocked && res?.export_result?.originality_status === "review_required") {
-        banner.textContent = `⚠️ Exported ${manifestCount} diagnostic files · Reference StyleDNA unavailable · Originality review required before release`;
+        banner.textContent = `Exported ${manifestCount} diagnostic files · Reference StyleDNA unavailable · Originality review required before release`;
       } else if (zipBlocked && origBlocked) {
-        banner.textContent = `⚠️ Exported ${manifestCount} diagnostic files · Originality COLLISION on active variant · Release ZIP withheld (switch variant or reroll melody)`;
+        banner.textContent = `Exported ${manifestCount} diagnostic files · Originality COLLISION on active variant · Release ZIP withheld (switch variant or reroll melody)`;
       } else if (zipBlocked) {
-        banner.textContent = `⚠️ Exported ${manifestCount} diagnostic files · Gate QA FAILED (${qa.overall_score ?? "—"}/100) · Release ZIP withheld until all 4 gates pass`;
+        banner.textContent = `Exported ${manifestCount} diagnostic files · Gate QA FAILED (${qa.overall_score ?? "—"}/100) · Release ZIP withheld until all 5 gates pass`;
       } else {
-        banner.textContent = `✓ Exported ${manifestCount} files · Gate QA ${qa.passed ? "PASS" : "CHECK"} (${qa.overall_score ?? "—"}/100) · MIT Commercial Clean-Room`;
+        banner.textContent = `Exported ${manifestCount} files · Gate QA ${qa.passed ? "PASS" : "CHECK"} (${qa.overall_score ?? "—"}/100) · MIT Commercial Clean-Room`;
       }
     }
 
     const items = [
-      { key: "bundle_zip", label: "📦 完整分轨发布包 (.ZIP)", featured: true },
-      { key: "export_master_wav", label: "🔊 母带音频 (master.wav)" },
-      { key: "midi", label: "🎹 多轨 SMF MIDI (song.mid)" },
-      { key: "lead_sheet_html", label: "🎼 A4 可打印简谱 (lead_sheet.html)", openTab: true },
-      { key: "lyric_card_html", label: "💿 旋转黑胶歌词卡 (lyric_card.html)", openTab: true },
-      { key: "blueprint_json", label: "📄 白盒工程蓝图 (blueprint.json)" },
-      { key: "prompt_tags_txt", label: "🏷️ 引擎标签文本 (prompt_tags.txt)" },
-      { key: "qa_report_json", label: "🛡️ 4-Gate 质检报告 (qa_report.json)" },
+      { key: "bundle_zip", label: "完整分轨发布包 (.ZIP)", featured: true },
+      { key: "export_master_wav", label: "母带音频 (master.wav)" },
+      { key: "musicxml", label: "MusicXML · score.musicxml" },
+      { key: "lrc", label: "逐词字幕 · lyrics.lrc" },
+      { key: "storyboard", label: "节拍分镜 · beat_grid_storyboard.json" },
+      { key: "provenance_json", label: "发行溯源 · COMMERCIAL_PROVENANCE.json" },
+      { key: "midi", label: "多轨 SMF MIDI (song.mid)" },
+      { key:"lead_sheet_svg",label:"矢量领唱谱 SVG",openTab:true },
+      { key:"lead_sheet_html",label:"可打印双模领唱谱 HTML",openTab:true },
+      { key: "lyric_card_html", label: "旋转黑胶歌词卡 (lyric_card.html)", openTab: true },
+      { key: "blueprint_json", label: "白盒工程蓝图 (blueprint.json)" },
+      { key: "prompt_tags_txt", label: "引擎标签文本 (prompt_tags.txt)" },
+      { key: "qa_report_json", label: "5-Gate 质检报告 (qa_report.json)" },
     ];
 
     grid.innerHTML = items
@@ -4690,6 +5641,7 @@
     } else if (tabName === "lyrics") {
       renderLyricsTab();
     }
+    reportUiFocus();
     emitChange("tab");
   }
 
@@ -4698,6 +5650,7 @@
     renderSectionPills();
     renderLyricsTab();
     renderPianoRollTab();
+    reportUiFocus();
     emitChange("section");
   }
 
@@ -4711,7 +5664,672 @@
     emitChange("uiLang");
   }
 
+  const byId = id => document.getElementById(id);
+  const paths = {
+    structure: "M3 4h12v4H3zM9 10h12v4H9zM3 16h10v4H3z",
+    text: "M4 5h16M4 10h12M4 15h16M4 20h9",
+    keys: "M2 5h20v14H2zM7 5v8h2V5m6 0v8h2V5M8 13v6m8-6v6",
+    disc: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M6 11q0-4 5-5",
+    pen: "m4 16 13-13 4 4L8 20l-5 1zM14 6l4 4",
+    copy: "M8 8h13v13H8zM4 16H3V3h13v1",
+    search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6",
+    undo: "M9 4 3 10l6 6M3 10h11q7 0 7 9",
+    redo: "m15 4 6 6-6 6m6-6H10q-7 0-7 9",
+    mic: "M9 5a3 3 0 1 1 6 0v6a3 3 0 1 1-6 0ZM5 10a7 7 0 0 0 14 0M12 17v4M9 21h6",
+    sliders: "M5 3v7m0 4v7M12 3v12m0 4v2M19 3v2m0 4v12M2 10h6v4H2zM9 15h6v4H9zM16 5h6v4h-6z",
+    sun: "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2",
+    moon: "M20 15A9 9 0 0 1 9 3a9.5 9.5 0 1 0 11 12Z",
+    link: "m9 15 6-6m-8 2-2 2a4 4 0 0 0 6 6l2-2m-2-10 2-2a4 4 0 0 1 6 6l-2 2",
+    wave: "M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4",
+    play: "M6 4v16l14-8Z", close: "M5 5l14 14M19 5 5 19",
+    lock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2",
+    unlock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0m-4 8v2",
+    speaker: "M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q6 7 0 14",
+    mute: "M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6",
+    retry: "M20 10a8 8 0 1 0 0 5M20 4v6h-6",
+    trash: "M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7",
+    tune: "M4 7h16M4 17h16M8 4v6m8 4v6",
+  };
+  const iconMarkup = name => icon(name);
+  function icon(name) {
+    return `<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="${paths[name]}"/></svg>`;
+  }
+  function preference(key, value) {
+    try {
+      if (value !== undefined) global.localStorage?.setItem("musewish." + key, value);
+      return global.localStorage?.getItem("musewish." + key);
+    } catch { return null; }
+  }
+  function setTheme(value) {
+    const light = value === "silver";
+    document.documentElement?.setAttribute?.("data-theme", light ? "silver" : "obsidian");
+    const button = byId("btn-theme");
+    if (button) button.innerHTML = icon(light ? "moon" : "sun");
+    preference("theme", light ? "silver" : "obsidian");
+    if(state.activeTab==="pianoroll")drawPianoRoll();
+  }
+  function narrow() { return global.innerWidth >= 720 && global.innerWidth <= 1120; }
+  function setupPanels() {
+    document.querySelectorAll("[data-icon]").forEach(el => { el.innerHTML = icon(el.dataset.icon); });
+    setTheme(preference("theme"));
+    byId("btn-theme")?.addEventListener("click", () => setTheme(document.documentElement?.dataset.theme === "silver" ? "obsidian" : "silver"));
+    const tabs = document.querySelectorAll("[data-dock]");
+    function choose(key) {
+      tabs.forEach(el => el.setAttribute("aria-pressed", String(el.dataset.dock === key)));
+      document.querySelectorAll(".dock-card").forEach(el => {
+        const group = el.classList.contains("hum-card") ? "hum" :
+          el.classList.contains("style-card") || el.classList.contains("xy-card") ? "style" : "wish";
+        el.hidden = group !== key;
+      });
+      if (key === "style") drawXyPad();
+    }
+    tabs.forEach(el => el.addEventListener("click", () => choose(el.dataset.dock)));
+    choose("wish");
+    let mode;
+    function fit() {
+      const current = narrow() ? "narrow" : global.innerWidth < 720 ? "phone" : "wide";
+      if (mode !== current) toggleWishDock(current === "narrow");
+      mode = current;
+    }
+    fit();
+    global.addEventListener("resize", fit);
+    byId("drawer-shade")?.addEventListener("click", () => toggleWishDock(true));
+    for (const side of ["dock", "mixer"]) {
+      const bar = byId(side + "-splitter");
+      const shell = byId("daw-shell");
+      const pane = document.querySelector?.(side === "dock" ? ".left-dock" : ".daw-mixer-dock");
+      if (!bar || !pane || !shell) continue;
+      const isX = side === "dock";
+      const variable = isX ? "--dock-width" : "--mix-height";
+      const size = () => isX ? pane.offsetWidth : pane.offsetHeight;
+      const coord = e => isX ? e.clientX : -e.clientY;
+      let origin = null;
+      function change(value) {
+        const min = isX ? 290 : 246;
+        const max = isX ? Math.min(510, global.innerWidth * .41) : Math.min(550, global.innerHeight * .57);
+        const next = Math.round(Math.min(max, Math.max(min, value)));
+        shell.style?.setProperty?.(variable, next + "px");
+        bar.setAttribute("aria-valuenow", next);
+        if (state.activeTab === "pianoroll") drawPianoRoll();
+        if (isX) drawXyPad();
+      }
+      bar.addEventListener("pointerdown", e => {
+        origin = size() - coord(e);
+        bar.setPointerCapture(e.pointerId);
+      });
+      bar.addEventListener("pointermove", e => { if (origin !== null) change(origin + coord(e)); });
+      bar.addEventListener("lostpointercapture", () => { origin = null; });
+      bar.addEventListener("dblclick", () => { shell.style.removeProperty(variable); change(size()); });
+      bar.addEventListener("keydown", e => {
+        if (!/^Arrow/.test(e.key)) return;
+        e.preventDefault();
+        change(size() + (/Up|Right/.test(e.key) ? 12 : -12));
+      });
+    }
+  }
+
+  function songBeats(bp) {
+    return (bp?.sections || []).reduce((sum, sec) => sum + Number(sec.bars) * barLength(bp), 0);
+  }
+  function barLength(bp = getBlueprint()) { return ["6/8","3/4"].includes(bp?.time_sig) ? 3 : 4; }
+  function accentSteps() { return getBlueprint()?.time_sig === "6/8" ? 6 : 4; }
+  function contour(sec) {
+    const events = sec.melody_notes?.length ? sec.melody_notes : sec.arp_notes?.length ? sec.arp_notes : sec.bass_notes || [];
+    const pitches = events.map(n => Number(n.pitch));
+    const min = Math.min(...pitches), span = Math.max(5, Math.max(...pitches) - min);
+    const dx = 400 / Math.max(1, sec.bars * barLength());
+    const path = events.map(n => `M${(n.beat*dx).toFixed(1)} ${(24-21*(n.pitch-min)/span).toFixed(1)}h${Math.max(1,n.duration*dx-1).toFixed(1)}`).join("");
+    return `<div class="melody-contour"><svg viewBox="0 0 400 28" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" stroke="currentColor" stroke-width="2.4"/></svg></div>`;
+  }
+
+  function drawWaveform(bp) {
+    const canvas = byId("song-wave");
+    const ctx = canvas?.getContext?.("2d");
+    if (!ctx || !bp) return;
+    const w = canvas.width, h = canvas.height;
+    const bins = new Float32Array(132);
+    const scale = bins.length / Math.max(1,songBeats(bp));
+    let beat = 0;
+    for (const sec of bp.sections) {
+      for (const notes of [sec.melody_notes, sec.arp_notes, sec.bass_notes, ...Object.values(sec.track_notes || {})]) {
+        for (const n of notes || []) {
+          const start = (beat + Number(n.beat || 0)) * scale;
+          const end = Math.min(bins.length, Math.ceil(start + Number(n.duration || .25)*scale));
+          for (let i = Math.floor(start); i < end; i++) bins[i] += (Number(n.velocity || 80)/127) * (i < start + .5 ? 1 : .55);
+        }
+      }
+      beat += sec.bars * barLength(bp);
+    }
+    const peak = Math.max(...bins, 1);
+    ctx.clearRect(0,0,w,h);
+    ctx.fillStyle = "#8fbabb";
+    bins.forEach((v,i) => {
+      const amp = 1 + (h-3) * v / peak;
+      ctx.fillRect(i*w/bins.length,(h-amp)/2,3,amp);
+    });
+  }
+
+  function paintSeek(seconds) {
+    const range = byId("transport-seek");
+    if (!range) return;
+    const bp = getBlueprint();
+    const media = byId("rendered-audio");
+    const duration = state.transport.playSource === "wav" && Number.isFinite(media?.duration)
+      ? media.duration : songBeats(bp)*60 / (bp?.bpm || 108);
+    range.max = String(duration);
+    if (!state.scrubbing) range.value = String(seconds);
+    range.parentElement?.style?.setProperty?.("--position", (100 * Number(range.value) / (duration || 1)) + "%");
+    const label = formatDuration(Number(range.value)) + " / " + formatDuration(duration);
+    range.setAttribute("aria-valuetext", label);
+    const clock = byId("seek-clock");
+    if (clock) clock.textContent = label;
+  }
+  function tickWav() {
+    const bp = getBlueprint();
+    const seconds = byId("rendered-audio")?.currentTime || 0;
+    const beat = seconds * (bp?.bpm || 108) / 60;
+    let offset = 0;
+    for (const sec of bp?.sections || []) {
+      const length = sec.bars * barLength(bp);
+      if (beat < offset + length) {
+        const local = beat - offset, bar = Math.floor(local/barLength(bp));
+        handleSequencerTick({globalBeat: beat, totalBeats: songBeats(bp), sectionId: sec.id,
+          sectionBeat: local, barInSection: bar, stepInBar: Math.floor(local*4) % (4*barLength(bp)),
+          chordSymbol: sec.chords?.[bar]?.symbol});
+        break;
+      }
+      offset += length;
+    }
+  }
+  function seek(seconds) {
+    const bp = getBlueprint();
+    if (!bp) return;
+    const offset = Math.max(0, Math.min(Number(seconds) || 0, songBeats(bp)*60/bp.bpm));
+    startPlayback(null, offset);
+    paintSeek(offset);
+  }
+
+  async function runJob(pid, action, request) {
+    const base = "/api/projects/" + encodeURIComponent(pid);
+    if (typeof global.EventSource !== "function") return apiRequest(base + "/" + action, request);
+    if (state.jobPending) throw new Error("已有任务进行中");
+    state.jobPending = true;
+    const panel = byId("job-panel");
+    const cancel = byId("cancel-job");
+    let stream, poll;
+    try {
+      const job = await apiRequest(base + "/jobs/" + action, request);
+      const path = "/api/jobs/" + encodeURIComponent(job.job_id);
+      if (panel) panel.hidden = false;
+      if (cancel) {
+        cancel.disabled = false;
+        cancel.onclick = async () => {
+          cancel.disabled = true;
+          try { await apiRequest(path + "/cancel", { method: "POST" }); }
+          catch (e) { showToast(e.message, "warn"); cancel.disabled = false; }
+        };
+      }
+      return await new Promise((resolve, reject) => {
+        function update(data) {
+          const stage = byId("job-stage");
+          if (stage) stage.textContent = data.stage + " · " + Math.round(data.progress*100) + "%";
+          const progress = byId("job-progress");
+          if (progress) progress.value = data.progress;
+          if (data.status === "succeeded") resolve(data.result);
+          else if (data.status === "cancelled") reject(new Error("任务已取消"));
+          else if (data.status === "failed") reject(Object.assign(new Error(data.error), {status:data.status_code}));
+          else return false;
+          return true;
+        }
+        if (update(job)) return;
+        stream = new global.EventSource(path + "/events");
+        stream.onmessage = e => { try { update(JSON.parse(e.data)); } catch (err) { reject(err); } };
+        stream.onerror = () => {
+          stream.close();
+          const check = async () => {
+            try { if (!update(await apiRequest(path))) poll = global.setTimeout(check, 800); }
+            catch (e) { reject(e); }
+          };
+          check();
+        };
+      });
+    } finally {
+      stream?.close();
+      if (poll) global.clearTimeout(poll);
+      if (panel) panel.hidden = true;
+      if (cancel) cancel.onclick = null;
+      state.jobPending = false;
+    }
+  }
+  async function manageProject(clone) {
+    if (state.busy || !await ensureSavedBeforeAction("工程管理")) return;
+    const title = clone ? null : global.prompt("歌曲标题", getBlueprint()?.title)?.trim();
+    if (!clone && !title) return;
+    try {
+      const pid = await ensurePersistedProject();
+      const res = await apiRequest("/api/projects/" + encodeURIComponent(pid) + (clone ? "/duplicate" : "/meta"), {
+        method: clone ? "POST" : "PATCH",
+        body: {expected_revision: state.currentProject?.revision, ...(clone ? {} : {title})}
+      });
+      if (pid !== state.currentProject?.project_id) return;
+      ++_viewGen;
+      stopPlayback();
+      applyProjectResponse(res, clone);
+      await refreshProjectsList();
+    } catch (e) { showToast(e.message, "warn"); }
+  }
+
+  function optionsFor(labels,current) {
+    return Object.entries(labels).map(([value,label])=>
+      `<option value="${value}" ${value===current?"selected":""}>${label}</option>`).join("");
+  }
+
+  async function chordColors(sec,i){
+    const bp=getBlueprint(),box=byId("color-palette");
+    if(!box)return;
+    const symbols=sec.chords.map(c=>c.symbol);
+    const query=new URLSearchParams({symbol:symbols[i],before:symbols[i-1]||"",after:symbols[i+1]||"",key:bp.key_root});
+    const {colors}=await apiRequest("/api/chords/colors?"+query);
+    if(getBlueprint()!==bp)return;
+    box.innerHTML='<form method="dialog"><strong>和弦色彩 · '+escapeHtml(symbols[i])+
+      '</strong><div class="color-options">'+colors.map((c,j)=>'<button type="button" data-color="'+j+'">'+escapeHtml(c.symbol)+'</button>').join("")+
+      '</div><div class="detail-actions"><button class="btn-subtle">取消</button><button type="button" class="btn-aurora" data-apply disabled>应用和弦</button></div></form>';
+    const apply=box?.querySelector?.("[data-apply]");
+    let selected;
+    box?.querySelectorAll?.("[data-color]")?.forEach(btn=>btn?.addEventListener?.("click",()=>{
+      selected=colors[Number(btn?.dataset?.color)];
+      box?.querySelectorAll?.("[data-color]")?.forEach(b=>b?.setAttribute?.("aria-pressed",String(b===btn)));
+      synth.previewChord(selected.midi_voicing,selected.symbol);
+      if(apply&&!sec.locked)apply.disabled=false;
+    }));
+    apply?.addEventListener?.("click",()=>{
+      if(!selected||sec.locked||bp!==getBlueprint())return;
+      const ch=sec.chords[i], old=ch.midi_voicing;
+      for(const n of sec.arp_notes||[])if(n.beat>=ch.beat && n.beat<ch.beat+barLength()){
+        const index=old.findIndex(p=>p%12===n.pitch%12);
+        if(index>=0)n.pitch+=selected.midi_voicing[index%4]-old[index];
+      }
+      for(const n of sec.bass_notes||[])if(n.beat>=ch.beat && n.beat<ch.beat+barLength()){
+        n.pitch+=((selected.root-n.pitch%12+18)%12)-6;
+      }
+      ch.symbol=selected.symbol;ch.midi_voicing=selected.midi_voicing;
+      box?.close?.();
+      synth.setBlueprint(bp);
+      scheduleBlueprintSave({sections:bp.sections});
+      void flushBlueprintSave();
+      renderStructureTab();renderPreviewTab();
+    });
+    box?.showModal?.();
+  }
+
+  function tokenLocation(sec,tok){
+    let index=0;
+    for(const [lineIndex,line] of (sec.lyrics_lines||[]).entries()){
+      let cursor=0;
+      while(index<sec.lyric_tokens.length){
+        const t=sec.lyric_tokens[index],at=line.indexOf(t.text,cursor);
+        if(at<0)break;
+        cursor=at+t.text.length;
+        if(t===tok){
+          let left=at,right=cursor;
+          if(t.lang==="en"){
+            while(left>0&&/[a-z']/i.test(line[left-1]))left--;
+            while(right<line.length&&/[a-z']/i.test(line[right]))right++;
+          }
+          return {lineIndex,line,left,right,index};
+        }
+        index++;
+      }
+    }
+  }
+  async function showRhymes(sec,tok,target){
+    const where=tokenLocation(sec,tok);
+    if(!where||!target)return;
+    const {lineIndex,line,left,right,index}=where, word=line.slice(left,right);
+    const prev=sec.lyric_tokens[index-1],next=sec.lyric_tokens[index+1];
+    const query=new URLSearchParams({word,lang:tok.lang,pitch:tok.midi_pitch,
+      prev_pitch:prev?.midi_pitch||0,next_pitch:next?.midi_pitch||0,
+      prev_tone:prev?.tone_or_stress||0,next_tone:next?.tone_or_stress||0});
+    const data=await apiRequest("/api/prosody/rhymes?"+query);
+    target.innerHTML=data.candidates.map(w=>'<button type="button">'+escapeHtml(w)+'</button>').join("")||"词库暂无匹配";
+    target?.querySelectorAll?.("button")?.forEach(btn=>btn?.addEventListener?.("click",async()=>{
+      if(sec.locked||!getBlueprint()?.sections?.includes(sec))return;
+      const lines=sec.lyrics_lines.slice();
+      lines[lineIndex]=line.slice(0,left)+btn?.textContent+line.slice(right);
+      byId("performance-editor")?.close?.();
+      await runProsodyFix(sec.id,true,lines,{rhyme:true});
+      renderLyricsTab();renderPreviewTab();
+    }));
+  }
+  async function loadPacks(){
+    const box=byId("pack-list");
+    if(!box)return;
+    const {packs}=await apiRequest("/api/samples/packs");
+    box.innerHTML=packs.map((p,i)=>'<article><div>'+escapeHtml(p.label)+' · '+(p.builtin?"内置":"外部")+
+      ' · '+escapeHtml(p.license)+' <small>'+p.regions+' 区 · '+(p.bytes/1048576).toFixed(2)+' MB · SHA-256 '+escapeHtml(p.sha256.slice(0,12))+
+      ' · '+escapeHtml(p.instruments.join(" / "))+'</small></div><button class="btn-subtle btn-xs" data-pack="'+i+'">试听 '+(p.name==="drums"?"鼓点":"C4")+'</button></article>').join("");
+    box?.querySelectorAll?.("[data-pack]")?.forEach(btn=>btn?.addEventListener?.("click",()=>{
+      const p=packs[Number(btn?.dataset?.pack)];
+      const player=new Audio("/api/samples/preview?"+new URLSearchParams({name:p.name,builtin:p.builtin}));
+      player.play().catch(()=>showToast("采样不可播放","warn"));
+    }));
+  }
+  async function loadLoras(){
+    const bp=getBlueprint(),picker=byId("lora-id"),level=byId("lora-strength");
+    if(!picker||!level)return;
+    const data=await apiRequest("/api/engines/loras");
+    picker.innerHTML='<option value="">无 LoRA</option>'+data.loras.map(w=>'<option>'+escapeHtml(w)+'</option>').join("");
+    picker.value=bp?.lora_id||"";
+    level.value=bp?.lora_strength??.65;
+    const out=byId("lora-level"),err=byId("lora-warnings");
+    if(out)out.textContent=level.value;
+    if(err)err.textContent=data.rejected.map(r=>r.file+" · "+r.error).join(" / ");
+  }
+  function bindPacks(){
+    for(const [id,load] of [["sample-center",loadPacks],["ace-loras",loadLoras]]){
+      byId(id)?.addEventListener?.("toggle",e=>{if(e.target?.open)load().catch(err=>showToast(err.message,"warn"));});
+    }
+    byId("lora-strength")?.addEventListener?.("input",e=>{
+      const out=byId("lora-level");if(out)out.textContent=e.target?.value;
+    });
+    for(const id of ["lora-id","lora-strength"])byId(id)?.addEventListener?.("change",()=>{
+      const bp=getBlueprint();if(!bp)return;
+      const patch={lora_id:byId("lora-id")?.value||"",lora_strength:Number(byId("lora-strength")?.value??.65)};
+      Object.assign(bp,patch);scheduleBlueprintSave(patch);
+    });
+  }
+
+  function editToken(tok) {
+    const box=byId("performance-editor");
+    if(!box) return;
+    box.innerHTML=`<form method="dialog"><strong>演唱 · ${escapeHtml(tok.text)}</strong><div class="color-options" data-rhymes></div>
+      <label>自定义注音<input name="phonetic_override" maxlength="64" value="${escapeHtml(tok.phonetic_override||"")}"></label>
+      <label>唱法<select name="technique">${optionsFor({natural:"自然",airy:"气声",chest_belt:"真声爆发",falsetto:"假音"},tok.technique)}</select></label>
+      <label>滑音<select name="pitch_glide">${optionsFor({none:"无",scoop:"滑入",fall_off:"下滑",portamento:"连音"},tok.pitch_glide)}</select></label>
+      <label>颤音深度<input name="vibrato_depth" type="number" min="0" max="1" step=".01" placeholder="自动" value="${tok.vibrato_depth>=0?Number(tok.vibrato_depth):""}"></label>
+      <label>连唱 ~<input type="checkbox" name="melisma" ${tok.melisma?"checked":""}></label>
+      <label>换气 &lt;breath&gt;<input type="checkbox" name="breath_before" ${tok.breath_before?"checked":""}></label>
+      <div class="detail-actions"><button class="btn-subtle" type="button" data-close-dialog="1">取消</button><button class="btn-aurora" type="submit">应用</button></div></form>`;
+    const owner=getBlueprint()?.sections?.find(s=>s.lyric_tokens?.includes(tok));
+    if(owner)showRhymes(owner,tok,box?.querySelector?.("[data-rhymes]")).catch(err=>showToast(err.message,"warn"));
+    box?.querySelector?.("[data-close-dialog]")?.addEventListener("click",()=>box?.close?.());
+    box?.querySelector?.("form")?.addEventListener("submit",event=>{
+      const data=new FormData(event.target);
+      for(const key of ["phonetic_override","technique","pitch_glide"]) tok[key]=data.get(key);
+      tok.vibrato_depth=Number(data.get("vibrato_depth")||-1);
+      for(const key of ["breath_before","melisma"]) tok[key]=data.has(key);
+      _tokenPatch=true;
+      scheduleBlueprintSave({sections:getBlueprint()?.sections});
+      void flushBlueprintSave();
+      renderLyricsTab();
+      renderPreviewTab();
+    });
+    box?.showModal?.();
+  }
+
+  function editFx(tr) {
+    const box=byId("fx-drawer");
+    if(!box) return;
+    const controls=[["comp_amount","稳压压缩",.35],["deesser_amount","去齿音",.4],
+      ["reverb_predelay_ms","预延迟 ms",24],["vocal_pocket_duck","中频避让",.3]];
+    box.innerHTML=`<form method="dialog"><strong>FX · ${escapeHtml(tr.label||tr.name)}</strong>`+
+      controls.map(([key,label,init])=>`<label>${label}<input type="range" name="${key}" min="0"
+        max="${init===24?250:1}" step="${init===24?1:.01}" value="${Number(tr[key]??init)}"><output>${Number(tr[key]??init)}</output></label>`).join("")+
+      '<button class="btn-subtle">关闭</button></form>';
+    box?.querySelectorAll?.("input")?.forEach(input=>{
+      input?.addEventListener("input",()=>{
+        const output=input?.nextElementSibling;
+        if(output) output.textContent=input.value;
+      });
+      input?.addEventListener("change",()=>updateMixTrack(tr.name,{[input.name]:Number(input.value)}));
+    });
+    box?.showModal?.();
+  }
+
+  let laneMode="velocity", dragNode=null;
+  const laneRanges={volume:[0,1.5,1],pan:[-1,1,0],filter_cutoff:[180,18000,18000],reverb_send:[0,1,.2]};
+  function laneInfo(m) {
+    const bp=getBlueprint(),name=byId("lane-master")?.checked?"master":rollTrackName();
+    const start=bp.sections.slice(0,bp.sections.indexOf(m.sec)).reduce((b,s)=>b+s.bars*barLength(),0);
+    const [lo,hi,fallback]=laneRanges[laneMode]||[0,127,85];
+    const track=bp.tracks_mix?.find(t=>t.name===name);
+    const initial=track?.[laneMode]??(name==="master" && laneMode==="reverb_send"?0:fallback);
+    const points=bp.automation_lanes?.[name]?.[laneMode]||[];
+    const x=b=>PIANO_KEY_W+(b-start)*m.beatW,y=v=>51-46*(v-lo)/(hi-lo);
+    return {bp,name,start,lo,hi,initial,points,x,y};
+  }
+  function drawEnvelope(ctx,m) {
+    if(!m.sec)return;
+    const {start,initial,points,x,y}=laneInfo(m);
+    const end=start+m.totalBeats;
+    ctx.strokeStyle=ctx.fillStyle;
+    ctx.fillText(({volume:"VOL",filter_cutoff:"FLT",pan:"PAN",reverb_send:"REV"})[laneMode],8,31);
+    ctx.save();
+    ctx.beginPath();ctx.rect(PIANO_KEY_W,0,m.cssW-PIANO_KEY_W,56);ctx.clip();
+    for(let b=start;b<=end;b++){
+      ctx.globalAlpha=b%barLength()===0?.32:.11;
+      ctx.fillRect(x(b),0,1,56);
+    }
+    ctx.globalAlpha=1;ctx.lineWidth=1.6;
+    ctx.beginPath();
+    ctx.moveTo(x(Math.min(start,points[0]?.beat??start)),y(points[0]?.value??initial));
+    for(const p of points)ctx.lineTo(x(p.beat),y(p.value));
+    ctx.lineTo(x(Math.max(end,points.at(-1)?.beat??end)),y(points.at(-1)?.value??initial));
+    ctx.stroke();
+    for(const p of points)if(p.beat>=start&&p.beat<=end){
+      ctx.beginPath();ctx.arc(x(p.beat),y(p.value),4,0,Math.PI*2);ctx.fill();
+    }
+    ctx.restore();
+  }
+  function saveEnvelope(){
+    const bp=getBlueprint();
+    if(!bp)return;
+    dragNode=null;
+    synth.setBlueprint(bp);
+    scheduleBlueprintSave({automation_lanes:bp.automation_lanes});
+    drawPianoRoll();
+  }
+  function editEnvelope(e,remove=false){
+    const m=getRollMetrics(),rect=byId("velocity-lane")?.getBoundingClientRect?.();
+    if(!m.sec||!rect||m.sec.locked)return;
+    const {bp,name,start,points,lo,hi,x,y}=laneInfo(m);
+    const px=e.clientX-rect.left,py=e.clientY-rect.top;
+    const beat=start+Math.max(0,Math.min(m.totalBeats,Math.round((px-PIANO_KEY_W)/m.beatW*16)/16));
+    const value=Number((lo+(hi-lo)*Math.max(0,Math.min(1,(51-py)/46))).toFixed(3));
+    const near=points.find(p=>Math.hypot(x(p.beat)-px,y(p.value)-py)<8);
+    if(remove){
+      if(near){points.splice(points.indexOf(near),1);saveEnvelope();}
+      return;
+    }
+    const lanes=((bp.automation_lanes??={})[name]??={});
+    lanes[laneMode]=points;
+    dragNode??=near||points.find(p=>p.beat===beat)||{};
+    if(!points.some(p=>p!==dragNode&&p.beat===beat))dragNode.beat=beat;
+    dragNode.value=value;
+    if(!points.includes(dragNode))points.push(dragNode);
+    points.sort((a,b)=>a.beat-b.beat);
+    const out=byId("lane-value");
+    if(out)out.textContent=name+" · "+beat+" ♩ / "+value+(laneMode==="filter_cutoff"?" Hz":"");
+    drawVelocity(m,global.devicePixelRatio||1);
+  }
+  function bindLanes(){
+    byId("lane-tools")?.querySelectorAll?.("[data-lane]")?.forEach(btn=>btn?.addEventListener?.("click",()=>{
+      laneMode=btn?.dataset?.lane;
+      byId("lane-tools")?.querySelectorAll?.("[data-lane]")?.forEach(b=>b?.setAttribute?.("aria-pressed",String(b===btn)));
+      drawPianoRoll();
+    }));
+    byId("lane-master")?.addEventListener?.("change",drawPianoRoll);
+    byId("lane-reset")?.addEventListener?.("click",()=>{
+      const m=getRollMetrics();
+      if(!m.sec||m.sec.locked)return;
+      const {bp,name}=laneInfo(m);
+      if(bp.automation_lanes?.[name]){delete bp.automation_lanes[name];saveEnvelope();}
+    });
+    for(const event of ["contextmenu","dblclick"])byId("velocity-lane")?.addEventListener?.(event,e=>{
+      if(laneMode!=="velocity"){e.preventDefault();editEnvelope(e,true);}
+    });
+  }
+
+  function drawVelocity(m,dpr) {
+    const canvas=byId("velocity-lane");
+    const ctx=canvas?.getContext?.("2d");
+    if(!ctx || typeof global.getComputedStyle !== "function") return;
+    canvas.width=Math.round(m.cssW*dpr);
+    canvas.height=56*dpr;
+    canvas.style.width=m.cssW+"px";
+    ctx.scale(dpr,dpr);
+    ctx.fillStyle=global.getComputedStyle(canvas).color;
+    if(laneMode!=="velocity")return drawEnvelope(ctx,m);
+    ctx.fillText("VEL",8,30);
+    for(const n of m.notes){
+      const strength=(n.velocity??85)/127;
+      ctx.globalAlpha=.35+.65*strength;
+      ctx.fillRect(PIANO_KEY_W+n.beat*m.beatW,54-50*strength,Math.min(9,m.beatW*.2),50*strength);
+    }
+  }
+
+  function bindVelocity(){
+    const lane=byId("velocity-lane");
+    let last=null;
+    function paint(e){
+      const m=getRollMetrics(), rect=lane?.getBoundingClientRect?.();
+      if(!rect || !m.sec || m.sec.locked) return;
+      const x=e.clientX-rect.left-PIANO_KEY_W;
+      const value=Math.max(1,Math.min(127,Math.round((54-e.clientY+rect.top)*127/50)));
+      for(const note of m.notes){
+        const pos=note.beat*m.beatW;
+        if(pos<Math.min(last??x,x)-10||pos>Math.max(last??x,x)+4) continue;
+        note.velocity=value;
+        if(rollTrackName()==="chords"){
+          const chord=m.sec.chords?.find(c=>c.beat===note.beat);
+          if(chord) (chord.velocities??={})[note.pitch]=value;
+        }
+      }
+      last=x;
+      drawVelocity(m,global.devicePixelRatio||1);
+    }
+    lane?.addEventListener("pointerdown",e=>{if(e.button!==0)return;lane?.setPointerCapture?.(e.pointerId);if(laneMode==="velocity")paint(e);else editEnvelope(e);});
+    lane?.addEventListener("pointermove",e=>{if(last!==null)paint(e);else if(dragNode)editEnvelope(e);});
+    lane?.addEventListener("lostpointercapture",()=>{
+      if(dragNode)return saveEnvelope();
+      if(last===null)return;
+      last=null;
+      synth.setBlueprint(getBlueprint());
+      scheduleBlueprintSave({sections:getBlueprint()?.sections});
+    });
+  }
+
+  function setupStudioTools() {
+    bindVelocity();bindLanes();bindPacks();
+    byId("btn-ab-compare")?.addEventListener("click",()=>{
+      const a=byId("compare-audio"),b=byId("rendered-audio");
+      if(!a?.dataset?.reference || !b) return;
+      if(state.transport.playSource!=="wav" || !state.transport.playing){
+        const seconds=state.transport.playing ? state.transport.globalBeat*60/getBlueprint()?.bpm : b.currentTime;
+        state.transport.playSource="wav";
+        startPlayback(null,seconds||0);
+      }
+      if(Math.abs(a.currentTime-b.currentTime)>.04) a.currentTime=b.currentTime;
+      compareMix(byId("btn-ab-compare")?.getAttribute?.("aria-pressed")!=="true");
+    });
+    byId("master-preset")?.addEventListener("change",e=>{
+      const bp=getBlueprint();
+      if(!bp) return;
+      bp.master_preset=e.target.value;
+      scheduleBlueprintSave({master_preset:bp.master_preset});
+    });
+    setupPanels();
+    const finder = byId("project-finder");
+    const query = byId("project-query");
+    function search() {
+      const matches = byId("project-matches");
+      if (!matches) return;
+      matches.innerHTML = "";
+      const term = query?.value.toLowerCase() || "";
+      for (const item of state.projects.filter(p => (p.title + p.project_id).toLowerCase().includes(term))) {
+        const choice = document.createElement("button");
+        choice.textContent = item.title + " · " + item.bpm + " BPM";
+        choice.onclick = () => { selectProject(item.project_id); if (finder) finder.hidden = true; };
+        matches.appendChild(choice);
+      }
+      if (!matches.childElementCount) matches.textContent = "无匹配工程";
+    }
+    query?.addEventListener("input", search);
+    byId("btn-search")?.addEventListener("click", () => {
+      if (!finder) return;
+      finder.hidden = !finder.hidden;
+      if (!finder.hidden) { search(); query?.focus(); }
+    });
+    document.addEventListener("pointerdown", e => {
+      if (finder && !e.target?.closest?.("#project-finder,#btn-search")) finder.hidden = true;
+      if (narrow() && !state.dockCollapsed && !e.target?.closest?.(".left-dock,#btn-toggle-wish-dock,#drawer-shade,.modal-backdrop")) toggleWishDock(true);
+    });
+    byId("btn-rename")?.addEventListener("click", () => manageProject(false));
+    byId("btn-duplicate")?.addEventListener("click", () => manageProject(true));
+    byId("btn-undo")?.addEventListener("click", () => undoLastCopilotEdit());
+    byId("btn-redo")?.addEventListener("click", () => undoLastCopilotEdit(true));
+    byId("roll-track")?.addEventListener("change", e => {
+      state.rollLayer = e.target.value;
+      renderPianoRollTab();
+    });
+    byId("roll-zoom")?.addEventListener("input", e => {
+      const value = Number(e.target.value);
+      const label = byId("zoom-value");
+      if (label) label.textContent = value.toFixed(1);
+      const canvas = byId("piano-roll-canvas");
+      if (canvas) canvas.style.width = Math.max(.5, Math.min(value,2.5))*100 + "%";
+      drawPianoRoll();
+    });
+    byId("drum-mode")?.addEventListener("change", () => renderDrumMatrix(getActiveSection()));
+    byId("fill-enabled")?.addEventListener("change", e => {
+      const sec = getActiveSection();
+      if (!sec || sec.locked) return;
+      sec.has_drum_fill = e.target.checked;
+      synth.setBlueprint(getBlueprint());
+      scheduleBlueprintSave({sections:getBlueprint().sections});
+    });
+    const range = byId("transport-seek");
+    range?.addEventListener("input", () => { state.scrubbing = true; paintSeek(Number(range.value)); });
+    range?.addEventListener("change", () => { state.scrubbing = false; seek(Number(range.value)); });
+    range?.addEventListener("pointercancel", () => { state.scrubbing = false; });
+    byId("clear-ms")?.addEventListener("click", () => {
+      const bp = getBlueprint();
+      if (!bp) return;
+      bp.tracks_mix.forEach(tr => { tr.solo = tr.mute = false; });
+      synth.applyTracksMix(bp.tracks_mix);
+      renderMixerDock();
+      scheduleBlueprintSave({ tracks_mix: bp.tracks_mix });
+    });
+    const voices = byId("voice-card");
+    let cards = {};
+    try { cards = JSON.parse(preference("voices") || "{}") || {}; } catch {}
+    for (const [id,name] of Object.entries(cards)) voices?.add?.(new Option(name,id));
+    byId("voice-save")?.addEventListener("click", async () => {
+      const file = byId("voice-file")?.files?.[0];
+      if (!file) return showToast("请先选择自有授权 WAV 干声", "warn");
+      const name = global.prompt("为授权音色命名", file.name.replace(/\.wav$/i,""))?.trim();
+      if (!name) return;
+      const body = new FormData();
+      body.append("file",file);
+      body.append("name",name);
+      try {
+        const result = await apiRequest("/api/voices",{method:"POST",body});
+        cards[result.voice_id] = name;
+        preference("voices", JSON.stringify(cards));
+        voices?.add?.(new Option(name,result.voice_id,true,true));
+        showToast("已保存音色卡","success");
+      } catch(e) { showToast(e.message,"warn"); }
+    });
+    byId("repaint-run")?.addEventListener("click", () => {
+      const section = byId("repaint-section")?.value;
+      if (!section) return showToast("无可重绘段落","warn");
+      closeModal("modal-engines");
+      renderAudio({engine_mode:"ace_step_1_5",repaint_section_id:section}).catch(()=>{});
+    });
+  }
+
   function bindAllEvents() {
+    setupStudioTools();
     // UI Language Switcher
     document.querySelectorAll(".lang-btn").forEach((btn) => {
       btn.addEventListener("click", () => setUiLang(btn.dataset.lang));
@@ -4769,6 +6387,10 @@
     document.getElementById("btn-loop")?.addEventListener("click", () => {
       state.transport.loop = !state.transport.loop;
       synth.loop = state.transport.loop;
+      const wav = byId("rendered-audio");
+      if (wav) wav.loop = state.transport.loop || getBlueprint()?.game_loop_mode;
+      const other=byId("compare-audio");
+      if(other) other.loop=Boolean(wav?.loop);
       updateTransportUI();
     });
     document.getElementById("btn-play-source")?.addEventListener("click", () => {
@@ -4779,6 +6401,7 @@
 
     // Rendered audio ended event
     document.getElementById("rendered-audio")?.addEventListener("ended", () => {
+      byId("compare-audio")?.pause?.();
       state.transport.playing = false;
       updateTransportUI();
     });
@@ -4786,6 +6409,14 @@
     // Spacebar Transport Shortcut (ignore when typing in inputs/textareas)
     document.addEventListener("keydown", (ev) => {
       const tag = (ev.target?.tagName || "").toUpperCase();
+      if (ev.key === "Escape" && narrow()) toggleWishDock(true);
+      if (ev.target?.isContentEditable) return;
+      if ((ev.ctrlKey || ev.metaKey) && /^(z|y)$/i.test(ev.key) &&
+          tag !== "TEXTAREA" && !(tag === "INPUT" && ev.target.type !== "range")) {
+        ev.preventDefault();
+        if (!ev.repeat) undoLastCopilotEdit(ev.shiftKey || ev.key.toLowerCase() === "y");
+        return;
+      }
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (ev.code === "Space") {
         ev.preventDefault();
@@ -4804,6 +6435,27 @@
         flushBlueprintSave();
       }
     });
+    document.getElementById("btn-toggle-wish-dock")?.addEventListener("click", () => toggleWishDock());
+    document.getElementById("btn-auto-audition")?.addEventListener("click", () => setAutoAudition());
+    document.getElementById("btn-copilot-undo")?.addEventListener("click", () => undoLastCopilotEdit());
+    document.getElementById("btn-copilot-dismiss")?.addEventListener("click", () => {
+      const bar = document.getElementById("copilot-live-bar");
+      if (bar) bar.hidden = true;
+    });
+    document.getElementById("btn-add-section")?.addEventListener("click", () => {
+      const kind = document.getElementById("add-section-kind")?.value || "Chorus";
+      directorCall({
+        action: "add_section",
+        kind,
+        after_section_id: state.activeSectionId || null,
+      });
+    });
+    document.getElementById("btn-expand-epic")?.addEventListener("click", () => {
+      directorCall({
+        action: "change_form",
+        form_preset: "epic_5m30s",
+      });
+    });
     document.getElementById("btn-engine-capsule")?.addEventListener("click", openEnginesModal);
     document.getElementById("btn-game-loop")?.addEventListener("click", () => {
       const bp = getBlueprint();
@@ -4814,7 +6466,7 @@
       showToast(bp.game_loop_mode ? "∞ Game Seamless Loop ON" : "Game Loop OFF", "info", 1800);
     });
     document.getElementById("btn-plus-bridge")?.addEventListener("click", openPlusBridgeModal);
-    document.getElementById("btn-export-bundle")?.addEventListener("click", () => exportBundle({ create_zip: true }));
+    document.getElementById("btn-export-bundle")?.addEventListener("click", () => exportBundle({ create_zip: true }).catch(() => {}));
 
     // Left Dock: Wish Composer & Quick Chips
     document.querySelectorAll("#wish-quick-chips .chip-btn").forEach((chip) => {
@@ -4930,17 +6582,48 @@
       rerollTrack("drums", state.activeSectionId);
     });
 
-    // Tab 4: Preview Actions
-    document.getElementById("btn-print-leadsheet")?.addEventListener("click", async () => {
-      if (state.artifactUrls.lead_sheet_html) {
-        global.open(state.artifactUrls.lead_sheet_html, "_blank", "noopener");
-      } else {
-        const res = await exportBundle({ create_zip: true });
-        if (res?.download_urls?.lead_sheet_html) {
-          global.open(res.download_urls.lead_sheet_html, "_blank", "noopener");
-        }
+    byId("sheet-mode")?.addEventListener("change",()=>engrave());
+    byId("live-leadsheet-paper")?.addEventListener("click",e=>{
+      const el=e?.target?.closest?.("[data-token]");
+      const sec=getBlueprint()?.sections?.[el?.dataset?.section];
+      const tok=sec?.lyric_tokens?.[el?.dataset?.token];
+      if(tok && !sec?.locked) editToken(tok);
+    });
+    byId("btn-print-leadsheet")?.addEventListener("click",()=>engrave(true));
+    const providerRequest=async (op,body={})=>{
+      const result=byId("provider-result");
+      try {
+        const data=await apiRequest("/api/engines/providers"+op,{method:"POST",body});
+        const msg=op?(data?.ok?(op==="/shutdown"?"已发出释放请求":"连接正常 · "+data.ms+" ms"):"探测失败"):"配置已保存";
+        if(result) result.textContent=msg;
+        showToast(msg,"info");
+        if(!op) await refreshEnginesModalContent();
+        return true;
+      } catch(err) { showToast(err.message,"warn"); return false; }
+    };
+    byId("apply-tier")?.addEventListener("click",async()=>{
+      const tier=Number(byId("engine-tier")?.value??-1);
+      const effective=tier<0?state.enginesStatus?.recommended_tier:tier;
+      if(await providerRequest("",{tier}) && state.currentProject){
+        const mode=["symbolic_whitebox","cosyvoice_2","ace_step_1_5"][effective]||"symbolic_whitebox";
+        state.currentProject.engine_mode=mode;
+        scheduleBlueprintSave({engine_mode:mode});
+        refreshEnginesModalContent(true);
       }
     });
+    byId("provider-save")?.addEventListener("click",async()=>{
+      const fields={};
+      for(const k of ["gpu_url","gpu_token","llm_url","llm_key","llm_model"]){
+        const input=byId(k);
+        if(input?.value?.trim()) {fields[k]=input.value.trim();input.value="";}
+      }
+      await providerRequest("",fields);
+    });
+    byId("provider-panel")?.querySelectorAll?.("[data-probe]")?.forEach(button=>
+      button?.addEventListener("click",()=>{
+        const op=button?.dataset?.probe;
+        if(op!=="shutdown"||global.confirm?.("释放远程运行时会结束当前任务，确认继续？")) providerRequest("/"+op);
+      }));
     document.getElementById("btn-open-vinyl")?.addEventListener("click", async () => {
       if (state.artifactUrls.lyric_card_html) {
         global.open(state.artifactUrls.lyric_card_html, "_blank", "noopener");
@@ -4955,14 +6638,14 @@
       const txt = getBlueprint()?.prompt_tags_export || "";
       try {
         await navigator.clipboard.writeText(txt);
-        showToast("📋 Prompt tags copied to clipboard!", "success", 2000);
+        showToast("Prompt tags copied to clipboard!", "success", 2000);
       } catch (_e) {
         showToast(txt.slice(0, 80), "info", 3000);
       }
     });
 
     // Bottom Dock: Render + QA
-    document.getElementById("btn-render-qa")?.addEventListener("click", () => renderAudio());
+    document.getElementById("btn-render-qa")?.addEventListener("click", () => renderAudio().catch(() => {}));
 
     // Modal Close Controls
     document.querySelectorAll("[data-close-modal]").forEach((btn) => {
@@ -4990,7 +6673,7 @@
         const hint = document.getElementById("plus-effort-hint");
         if (out) out.value = wo.prompt_to_copy || "";
         if (hint) hint.textContent = `${wo.recommended_model || "ChatGPT Plus"} · ${wo.recommended_effort || ""}`;
-        showToast("📤 Plus Co-Producer work order generated!", "success");
+        showToast("Plus Co-Producer work order generated!", "success");
       } catch (err) {
         showToast(err.message, "error");
       } finally {
@@ -5003,7 +6686,7 @@
       if (!txt) return;
       try {
         await navigator.clipboard.writeText(txt);
-        showToast("📋 Work order prompt copied!", "success", 2000);
+        showToast("Work order prompt copied!", "success", 2000);
       } catch (_e) {
         showToast("Select and copy the prompt text manually.", "info");
       }
@@ -5026,7 +6709,7 @@
         const st = document.getElementById("plus-import-status");
         const ids = (res.updated_section_ids || []).join(", ") || "none";
         if (st) st.textContent = `Updated: ${ids} · Lint ${res.lyric_lint?.score ?? "—"}`;
-        showToast(`📥 Imported Plus patch (${ids})`, "success");
+        showToast(`Imported Plus patch (${ids})`, "success");
       } catch (err) {
         showToast(err.message, "error");
       } finally {
@@ -5068,7 +6751,22 @@
     document.getElementById("engine-prefer-edge-tts")?.addEventListener("change", (ev) => {
       state.preferEdgeTts = Boolean(ev.target.checked);
     });
-    document.getElementById("btn-refresh-engines")?.addEventListener("click", refreshEnginesModalContent);
+    document.getElementById("engine-cover-strength")?.addEventListener("input", (ev) => {
+      const val = Math.max(0, Math.min(1, Number(ev.target.value || 0.68)));
+      const out = document.getElementById("engine-cover-strength-val");
+      if (out) out.textContent = `${Math.round(val * 100)}%`;
+      const bp = getBlueprint();
+      if (bp) bp.cover_strength = Number(val.toFixed(2));
+    });
+    document.getElementById("engine-cover-strength")?.addEventListener("change", (ev) => {
+      const val = Number(Math.max(0, Math.min(1, Number(ev.target.value || 0.68))).toFixed(2));
+      const bp = getBlueprint();
+      if (bp) {
+        bp.cover_strength = val;
+        scheduleBlueprintSave({ cover_strength: val });
+      }
+    });
+    document.getElementById("btn-refresh-engines")?.addEventListener("click", () => refreshEnginesModalContent(false));
     document.getElementById("btn-rerun-export")?.addEventListener("click", () => exportBundle({ create_zip: true }));
     document.getElementById("btn-conflict-choose-local")?.addEventListener("click", () => setAllConflictChoices("local"));
     document.getElementById("btn-conflict-choose-server")?.addEventListener("click", () => setAllConflictChoices("server"));
@@ -5090,7 +6788,9 @@
   // ====================================================================
 
   const museStore = {
-    version: "1.0.0",
+    version: "2.5.0",
+    seek,
+    redo: () => undoLastCopilotEdit(true),
     state,
     synth,
     i18n: I18N,
@@ -5109,6 +6809,10 @@
     toggleSectionLock,
     rewishSection,
     rerollTrack,
+    directorCall,
+    undoLastCopilotEdit,
+    toggleWishDock,
+    setAutoAudition,
     runProsodyFix,
     syncPatternDsl,
     updateMixTrack,
@@ -5130,6 +6834,9 @@
     previewChord: (voicing, symbol) => synth.previewChord(voicing, symbol),
     previewNote: (pitch, trackName) => synth.previewNote(pitch, trackName),
     previewDrum: (lane) => synth.previewDrum(lane),
+    freeGpuVram,
+    setGpuIdlePolicy,
+    getInstrumentCatalog: () => state.instrumentCatalog || BUILTIN_INSTRUMENT_CATALOG,
     refreshBootstrap,
   };
 
@@ -5141,10 +6848,15 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     bindAllEvents();
+    const controls = {state, byId, showToast, runJob, apiRequest, openModal, closeModal,
+      applyProjectResponse, renderAll, stopPlayback, ensureSavedBeforeAction, getPendingSaveState};
+    global.MusePerformance?.bind?.(controls);
+    global.MuseMV?.bind?.(controls);
     setupXyPadEvents();
     setupPianoRollEvents();
     renderAll();
     startVisualAnimationLoop();
+    initLiveCoPilotStream();
     refreshBootstrap();
   });
 })(window);

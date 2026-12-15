@@ -1,0 +1,13 @@
+{
+  "name": "muse-wish-studio",
+  "displayName": "音愿工坊 · MuseWish Studio",
+  "version": "1.0.0",
+  "description": "双栖许愿式 AI 音乐创作与白盒编曲插件：内置 muse-wish 全能制作人 Skill、三语防倒字与护池宪章，以及支持实时试听、四维 QA/防倒字查分、点击段落定向精修与一键唤起全屏 DAW 的侧栏迷你许愿调音台。",
+  "logo": "assets/logo.svg",
+  "author": "MuseWish Studio (MIT Clean-Room)",
+  "suggestedPrompts": [
+    "打开音愿迷你调音台，查看最近工程与三语防倒字评分",
+    "许愿一首夏夜海风昭和 City Pop（中文女声），过四声防倒字门禁并渲染试听",
+    "对当前工程副歌执行局部再许愿并单轨重抽鼓组，准备导出全套商用品质分轨"
+  ]
+}

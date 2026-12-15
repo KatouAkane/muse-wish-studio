@@ -18,6 +18,7 @@ import tempfile
 import threading
 import time
 import unittest
+from tests.parallel_suite import load_tests
 import urllib.request
 from pathlib import Path
 
@@ -79,6 +80,7 @@ class TestP102RealTwoClientConflictResolution(unittest.TestCase):
             f"{self.base_url}/api/wish",
             method="POST",
             payload={
+                "form_preset": "sketch_45s",
                 "wish_text": "便利店雨夜玻璃窗上的水珠",
                 "genre_pack_id": "citypop_1984",
                 "bpm_override": 108,
@@ -95,6 +97,7 @@ class TestP102RealTwoClientConflictResolution(unittest.TestCase):
             f"{self.base_url}/api/wish",
             method="POST",
             payload={
+                "form_preset": "sketch_45s",
                 "wish_text": "清晨站台风里的旧吉他",
                 "genre_pack_id": "indie_folk_ballad",
                 "bpm_override": 92,

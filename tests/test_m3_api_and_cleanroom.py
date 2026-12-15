@@ -11,6 +11,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+from tests.parallel_suite import load_tests
 import zipfile
 from pathlib import Path
 
@@ -106,11 +107,11 @@ class TestM3FastAPIRoutes(unittest.TestCase):
         hdata = r_health.json()
         self.assertEqual(hdata["status"], "ok")
         self.assertEqual(hdata["license"], "MIT")
-        self.assertEqual(hdata["packs_count"], 6)
+        self.assertEqual(hdata["packs_count"], 12)
 
         r_packs = self.client.get("/api/packs")
         self.assertEqual(r_packs.status_code, 200)
-        self.assertEqual(len(r_packs.json()["packs"]), 6)
+        self.assertEqual(len(r_packs.json()["packs"]), 12)
 
         r_pack = self.client.get("/api/packs/citypop_1984")
         self.assertEqual(r_pack.status_code, 200)
@@ -373,6 +374,7 @@ class TestM3FastAPIRoutes(unittest.TestCase):
         r_wish = self.client.post(
             "/api/wish",
             json={
+                "form_preset": "sketch_45s",
                 "wish_text": "奇幻古迹探索与战斗循环配乐",
                 "game_loop_mode": True,
                 "generate_variants": False,
@@ -451,6 +453,8 @@ class TestStudioCLIAndBatchScripts(unittest.TestCase):
                     "--json",
                     "wish",
                     "夏夜便利店海风 City Pop",
+                    "--form",
+                    "sketch_45s",
                     "--lang",
                     "zh",
                     "--no-variants",
@@ -632,7 +636,7 @@ class TestFullRepoCommercialCleanRoom(unittest.TestCase):
 
         packs_dir = WORKSPACE_ROOT / "packs"
         pack_files = sorted(packs_dir.glob("*.musepack.json"))
-        self.assertGreaterEqual(len(pack_files), 6)
+        self.assertGreaterEqual(len(pack_files), 12)
         for pf in pack_files:
             data = json.loads(pf.read_text(encoding="utf-8"))
             self.assertEqual(data.get("license"), "MIT", msg=f"Pack {pf.name} must declare MIT license.")

@@ -1,4 +1,4 @@
-"""Single-request project commit worker. The supervisor contains its lifetime."""
+"""Isolated project commit worker. The supervisor contains its lifetime."""
 
 import json
 import sys
@@ -7,9 +7,9 @@ from backend._project_transactions import execute
 from backend.project_store import LockedSectionError, RevisionConflictError
 
 
-def main() -> None:
+def _response(data: bytes) -> bytes:
     try:
-        result = {"result": execute(json.load(sys.stdin))}
+        result = {"result": execute(json.loads(data))}
     except LockedSectionError as exc:
         result = {"error": "locked", "message": str(exc), "current_revision": exc.current_revision}
     except RevisionConflictError as exc:
@@ -24,7 +24,16 @@ def main() -> None:
         result = {"error": "invalid", "message": str(exc)}
     except OSError as exc:
         result = {"error": "io", "message": str(exc)}
-    sys.stdout.buffer.write(json.dumps(result, ensure_ascii=False).encode("utf-8"))
+    return json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def main() -> None:
+    if sys.argv[1:] == ["--stream"]:
+        for line in sys.stdin.buffer:
+            sys.stdout.buffer.write(_response(line) + b"\n")
+            sys.stdout.buffer.flush()
+    else:
+        sys.stdout.buffer.write(_response(sys.stdin.buffer.read()))
 
 
 if __name__ == "__main__":

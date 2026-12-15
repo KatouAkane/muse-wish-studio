@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -24,7 +25,7 @@ def read_json(directory, name: str):
 
 
 def write_json(directory, name: str, value) -> None:
-    data = json.dumps(value, ensure_ascii=False, allow_nan=False, indent=2).encode("utf-8")
+    data = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
     write_session_file(directory, name, lambda stream: stream.write(data))
 
 
@@ -69,7 +70,63 @@ def _same_receipt(receipt: dict, request: dict) -> bool:
     return True
 
 
+def history_stack(project: SongProject, direction: str) -> list[dict]:
+    return list(project.last_commit_tx.get("history", {}).get(direction, []))
+
+
+def _snapshot(project: SongProject) -> dict:
+    return {"blueprint": project.blueprint.to_dict(), "active_variant": project.active_variant,
+            "engine_mode": project.engine_mode}
+
+
+def _snapshot_bytes(snapshot: dict) -> bytes:
+    return json.dumps(snapshot, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+
+
+def read_checkpoint(directory, project: SongProject, direction: str) -> dict:
+    stack = history_stack(project, direction)
+    if not stack:
+        raise FileNotFoundError(f"No {direction} checkpoint available for this project.")
+    key = stack[-1]["key"]
+    if not re.fullmatch(r"[0-9a-f]{64}", key):
+        raise ValueError("Invalid checkpoint identifier")
+    with open_session_file(directory, f".history/{key}.json") as fh:
+        data = fh.read()
+    if hashlib.sha256(data).hexdigest() != key:
+        raise ValueError("Checkpoint digest mismatch")
+    return {**json.loads(data), "summary": stack[-1]["summary"]}
+
+
+def _stage_history(directory, disk: SongProject, request: dict, before: dict) -> dict:
+    """Publish only a stack pointer with project.json after flushing the new snapshot."""
+    stacks = {k: history_stack(disk, k) for k in ("undo", "redo")}
+    direction = request.get("history_action", "edit")
+    if direction in stacks:
+        if not stacks[direction]:
+            raise _conflict(request, disk.revision, "Checkpoint unavailable")
+        summary = stacks[direction].pop()["summary"]
+        target = "redo" if direction == "undo" else "undo"
+    else:
+        summary = request.get("summary") or "编辑工程"
+        target = "undo"
+        stacks["redo"].clear()
+    data = _snapshot_bytes(before)
+    key = hashlib.sha256(data).hexdigest()
+    write_session_file(directory, f".history/{key}.json", lambda fh: fh.write(data))
+    stacks[target] = [*stacks[target][-9:], {"key": key, "summary": summary}]
+    return stacks
+
+
 def _recover_unreferenced(directory, project: SongProject) -> None:
+    retained = {entry["key"] + ".json" for direction in ("undo", "redo")
+                for entry in history_stack(project, direction)}
+    try:
+        with directory.directory((".history",)) as history:
+            for name in history.names():
+                if name not in retained and re.fullmatch(r"[0-9a-f]{64}\.json", name):
+                    history.remove(name)
+    except (OSError, ValueError):
+        pass
     keep = set()
     for artifact in project.artifacts.values():
         parts = Path(str(artifact)).parts
@@ -77,6 +134,9 @@ def _recover_unreferenced(directory, project: SongProject) -> None:
             keep.add((parts[0].casefold(), parts[1].casefold()))
     for manifest in project.render_manifests.values():
         if isinstance(manifest, dict):
+            dry = manifest.get("dry_generation")
+            if isinstance(dry, str) and re.fullmatch(r"gen_\d{8}_\d{6}_[0-9a-f]{8}", dry):
+                keep.add(("audio", dry))
             parts = Path(str(manifest.get("generation_dir") or "")).parts
             if len(parts) > 1:
                 keep.add((parts[0].casefold(), parts[1].casefold()))
@@ -278,6 +338,8 @@ def _mutate(request: dict, root, control, state_name: str, state: dict, receipt:
         else:
             write_json(control, state_name, state)
 
+            receipt["history"] = disk.last_commit_tx.get("history", {})
+            before = _snapshot(disk) if operation in ("save", "lock") else None
             if operation == "save":
                 result = _apply_save(request, disk, directory)
             else:
@@ -303,12 +365,17 @@ def _mutate(request: dict, root, control, state_name: str, state: dict, receipt:
                                               replace=False, expected=stage["identity"])
                 else:
                     raise ValueError("Unsupported project transaction")
+            if before is not None and (request.get("history_action") or before != _snapshot(result)):
+                receipt["history"] = _stage_history(directory, disk, request, before)
             result.instance_id = request["instance"]
             result.revision = request["revision"] + 1
             result.updated_at = utc_now_iso()
             result.last_commit_tx = {**receipt, "committed_revision": result.revision}
+            # Return the very snapshot we persist. The identity is transport
+            # metadata and must never be embedded in project.json.
+            published = result.to_dict(copy_notes=False)
             try:
-                write_json(directory, "project.json", result.to_dict())
+                write_json(directory, "project.json", published)
             except OSError:
                 if operation == "artifact" and not _same_receipt(read_project(directory).last_commit_tx, request):
                     with directory.directory((stage["area"],)) as area:
@@ -320,7 +387,7 @@ def _mutate(request: dict, root, control, state_name: str, state: dict, receipt:
         replace_session_entry(root, pid, pending["trash"], directory=True, replace=False,
                               expected=project_identity)
         return _finish_delete(root, control, state_name, state, pending)
-    return _project_result(result, project_identity)
+    return {**published, "_directory_identity": project_identity}
 
 
 def _finish_delete(root, control, state_name: str, state: dict, pending: dict) -> dict:

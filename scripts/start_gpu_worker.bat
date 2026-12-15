@@ -1,16 +1,24 @@
 @echo off
 setlocal EnableExtensions
+set "PYTHONDONTWRITEBYTECODE=1"
 
 for %%I in ("%~dp0..") do set "REPO_ROOT=%%~fI"
+set "PYTHONPATH=%REPO_ROOT%"
+set "DATA_ROOT=%REPO_ROOT%"
+if defined MUSEWISH_DATA_ROOT (
+    set "DATA_ROOT=%MUSEWISH_DATA_ROOT%"
+) else (
+    for /f "usebackq delims=" %%D in (`python -B -c "from studio_core.safe_fs import resolve_data_root; print(resolve_data_root(r'%REPO_ROOT%'))"`) do set "DATA_ROOT=%%D"
+)
 if defined MUSEWISH_GPU_VENV (
     set "GPU_VENV=%MUSEWISH_GPU_VENV%"
 ) else (
-    set "GPU_VENV=%REPO_ROOT%\.venv-gpu"
+    set "GPU_VENV=%DATA_ROOT%\.venv-gpu"
 )
 if defined MUSEWISH_MODELS_DIR (
     set "MODELS_DIR=%MUSEWISH_MODELS_DIR%"
 ) else (
-    set "MODELS_DIR=%REPO_ROOT%\.phase2_models"
+    set "MODELS_DIR=%DATA_ROOT%\.phase2_models"
 )
 if defined MUSEWISH_PHASE2_LOCK (
     set "LOCK_FILE=%MUSEWISH_PHASE2_LOCK%"
@@ -24,6 +32,7 @@ set "WORKER_SCRIPT=%REPO_ROOT%\scripts\gpu_worker_server.py"
 set "HOST=127.0.0.1"
 set "PORT=8019"
 set "PRELOAD="
+set "IDLE_UNLOAD_SEC="
 set "CHECK_ONLY=0"
 
 :parse_args
@@ -56,6 +65,12 @@ if /I "%~1"=="--preload" (
     shift
     goto parse_args
 )
+if /I "%~1"=="--idle-unload-sec" (
+    set "IDLE_UNLOAD_SEC=%~2"
+    shift
+    shift
+    goto parse_args
+)
 shift
 goto parse_args
 
@@ -78,7 +93,7 @@ if errorlevel 1 (
 
 if "%CHECK_ONLY%"=="1" (
     if exist "%GPU_PY%" (
-        "%GPU_PY%" "%WORKER_SCRIPT%" --models-dir "%MODELS_DIR%" --workspace-root "%REPO_ROOT%" --check
+        "%GPU_PY%" "%WORKER_SCRIPT%" --models-dir "%MODELS_DIR%" --workspace-root "%DATA_ROOT%" --check
         if errorlevel 1 (
             echo [ERROR] GPU worker preflight check failed.
             exit /b 1
@@ -102,9 +117,12 @@ if errorlevel 1 (
     exit /b 1
 )
 
+if /i "%HOST%"=="127.0.0.1" if defined MUSEWISH_REMOTE_GPU_URL set "MUSEWISH_WORKER_TOKEN="
 set "PRELOAD_ARGS="
 if not "%PRELOAD%"=="" set "PRELOAD_ARGS=--preload %PRELOAD%"
+set "IDLE_ARGS="
+if not "%IDLE_UNLOAD_SEC%"=="" set "IDLE_ARGS=--idle-unload-sec %IDLE_UNLOAD_SEC%"
 
 cd /d "%REPO_ROOT%"
-"%GPU_PY%" "%WORKER_SCRIPT%" --host %HOST% --port %PORT% --models-dir "%MODELS_DIR%" --workspace-root "%REPO_ROOT%" %PRELOAD_ARGS%
+"%GPU_PY%" "%WORKER_SCRIPT%" --host %HOST% --port %PORT% --models-dir "%MODELS_DIR%" --workspace-root "%DATA_ROOT%" %PRELOAD_ARGS% %IDLE_ARGS%
 exit /b %ERRORLEVEL%

@@ -1,0 +1,9 @@
+<region> sample=drums/kick.wav pitch_keycenter=36 key=36 loop_mode=one_shot
+<region> sample=drums/snare.wav pitch_keycenter=38 key=38 loop_mode=one_shot
+<region> sample=drums/chh.wav pitch_keycenter=42 key=42 loop_mode=one_shot group=1 off_by=1 seq_length=2 seq_position=1
+<region> sample=drums/chh2.wav pitch_keycenter=42 key=42 loop_mode=one_shot group=1 off_by=1 seq_length=2 seq_position=2
+<region> sample=drums/ohh.wav pitch_keycenter=46 key=46 loop_mode=one_shot group=1 off_by=1
+<region> sample=drums/clap.wav pitch_keycenter=39 key=39 loop_mode=one_shot
+<region> sample=drums/tom.wav pitch_keycenter=45 key=45 loop_mode=one_shot
+<region> sample=drums/rim.wav pitch_keycenter=37 key=37 loop_mode=one_shot
+<region> sample=drums/crash.wav pitch_keycenter=49 key=49 loop_mode=one_shot

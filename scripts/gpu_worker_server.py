@@ -9,7 +9,7 @@ Architecture & Safety Invariants:
 1. 8GB VRAM Single-Slot Mutual Exclusion: serializes GPU requests (`concurrency=1, batch_size=1`)
    and automatically unloads the previous heavy neural model (`gc.collect()` + `torch.cuda.empty_cache()`)
    before swapping in another engine, preventing CUDA out-of-memory on 8GB Laptop/Desktop GPUs.
-2. Strict Path & Reparse-Point Guard: `guide_wav_path` is read-only, bounded to <= 80 MiB, rejected if
+2. Strict Path & Reparse-Point Guard: read-only guide WAVs (240 MiB render, 80 MiB analysis), rejected if
    any path segment is a symlink/junction/reparse point, and restricted to trusted roots
    (`WORKSPACE_ROOT/projects`, `MUSEWISH_GPU_EXCHANGE_DIR`, or system `%TEMP%`).
 3. Mastering & Duration Hygiene: aligns output frames to exact requested `duration_seconds`, mixes
@@ -22,7 +22,9 @@ from __future__ import annotations
 
 import argparse
 import base64
+import binascii
 import gc
+import hashlib
 import io
 import json
 import logging
@@ -35,37 +37,109 @@ import threading
 import time
 import types
 import uuid
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
 import numpy as np
 import soundfile as sf
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from scipy import signal
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_MODELS_DIR = Path(os.environ.get("MUSEWISH_MODELS_DIR", str(REPO_ROOT / ".phase2_models")))
-MAX_GUIDE_WAV_BYTES = 80 * 1024 * 1024  # 80 MiB hard cap matching EngineRouter
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from studio_core.safe_fs import resolve_data_root, safe_open_read_binary, safe_read_text, safe_write_bytes_atomic, safe_write_text_atomic
+from scripts.gpu_alchemy import AlchemyRunner
+
+DEFAULT_DATA_ROOT = resolve_data_root(REPO_ROOT)
+DEFAULT_MODELS_DIR = Path(os.environ.get("MUSEWISH_MODELS_DIR", str(DEFAULT_DATA_ROOT / ".phase2_models")))
+MAX_GUIDE_WAV_BYTES = 240 * 1024 * 1024  # 240 MiB hard cap supporting up to 11-min 48kHz stereo WAVs
+MAX_ANALYSIS_BYTES = 80 * 1024 * 1024
 FILE_ATTRIBUTE_REPARSE_POINT = 0x0400
 
 _LRC_LINE_RE = re.compile(r"^\[(\d{1,2}):(\d{2}(?:\.\d+)?)\](.*)$")
 _SECTION_TAG_RE = re.compile(r"^\[[A-Za-z0-9 _\-]+\]$")
+DEFAULT_IDLE_UNLOAD_SEC = 180.0
+MAX_SINGLE_WINDOW_SEC = 165.0
+DEFAULT_CHUNK_TARGET_SEC = 135.0
+CHUNK_OVERLAP_SEC = 2.4
 
 
-class Core2RenderRequest(BaseModel):
+class CancelRequest(BaseModel):
+    job_id: str = Field(default="", max_length=128)
+
+
+class AlchemyRequest(CancelRequest):
+    guide_wav_path: str = Field(default="", max_length=2048)
+    guide_audio_base64: str = Field(default="", max_length=112_000_000)
+
+
+class VoiceRequest(AlchemyRequest):
+    name: str = Field(default="自有歌手", max_length=80)
+
+
+class Core2RenderRequest(CancelRequest):
+    lora_id: str = ""
+    lora_strength: float = Field(default=.65,ge=0,le=1)
+
+    @field_validator("lora_id")
+    @classmethod
+    def check_lora(cls, value):
+        from studio_core.lora import validate_name
+        return validate_name(value) if value else value
+
+    vram_tier: int = Field(default=1,ge=0,le=2)
+    return_dry: bool = False
+    auto_split_stems: bool = True
     title: str = Field(default="MuseWish Song", max_length=256)
     prompt_tags: str = Field(default="", max_length=4096)
     bpm: int = Field(default=108, ge=40, le=260)
     key_root: str = Field(default="C", max_length=16)
     scale_mode: str = Field(default="major", max_length=32)
-    duration_seconds: float = Field(default=16.0, ge=0.5, le=420.0)
+    duration_seconds: float = Field(default=16.0, ge=0.5, le=660.0)
     language_mode: str = Field(default="zh", max_length=32)
     vocal_gender: str = Field(default="female", max_length=32)
     game_loop_mode: bool = False
-    timestamped_lyrics: str = Field(default="", max_length=32768)
+    timestamped_lyrics: str = Field(default="", max_length=65536)
     guide_wav_path: str = Field(default="", max_length=2048)
-    guide_audio_base64: str = Field(default="", max_length=112_000_000)
+    guide_audio_base64: str = Field(default="", max_length=330_000_000)
+    cover_strength: float = Field(default=0.68, ge=0.0, le=1.0)
+    section_boundaries_sec: list[float] = Field(default_factory=list)
+    auto_free_after_render: bool = False
+    time_sig: str = Field(default="4/4", pattern=r"^(4/4|3/4|6/8)$")
+    repaint_section_id: str = Field(default="", max_length=120)
+    section_ids: list[str] = Field(default_factory=list)
+    locked_section_ids: list[str] = Field(default_factory=list)
+    voice_id: str = Field(default="", pattern=r"^(voice_[0-9a-f]{32})?$")
+    accompaniment_tracks: list[str] | None = Field(default=None, max_length=24)
+
+
+class IdlePolicyRequest(BaseModel):
+    idle_unload_sec: float = Field(ge=0.0, le=86400.0)
+
+
+@dataclass
+class _GPUJob:
+    identity: str
+    cancelled: threading.Event = field(default_factory=threading.Event)
+    progress: tuple[float, str] = (0.0, "等待显存")
+
+
+_job: ContextVar[_GPUJob | None] = ContextVar("gpu_job", default=None)
+
+
+def _checkpoint(fraction: float = 0, stage: str = "") -> None:
+    job = _job.get()
+    if job is None:
+        return
+    if job.cancelled.is_set():
+        raise HTTPException(409, detail={"code": "cancelled", "job_id": job.identity})
+    if stage:
+        job.progress = (fraction, stage)
 
 
 def _has_reparse_point(path: Path) -> bool:
@@ -112,14 +186,34 @@ def _validate_and_read_guide_wav(
     guide_wav_path: str,
     guide_audio_base64: str,
     workspace_root: Path,
+    *,
+    max_bytes: int = MAX_GUIDE_WAV_BYTES,
+    max_seconds: float = 660,
 ) -> tuple[np.ndarray | None, int | None, Path | None]:
     """Safely decodes optional guide WAV input with reparse-point and root containment checks."""
+    def decode(source, path=None):
+        try:
+            with sf.SoundFile(source) as snd:
+                sr = int(snd.samplerate)
+                if snd.format not in {"WAV", "WAVEX"} or not (8000 <= sr <= 192000) or snd.channels not in (1, 2):
+                    raise HTTPException(400, detail="Expected an 8–192 kHz mono or stereo WAV.")
+                if snd.frames > sr * max_seconds or snd.frames * snd.channels > 125_000_000:
+                    raise HTTPException(413, detail=f"Decoded audio exceeds {max_seconds:g}s or the sample limit.")
+                arr = snd.read(dtype="float32", always_2d=True)
+        except (ValueError, RuntimeError, OSError) as exc:
+            raise HTTPException(400, detail="Cannot decode guide WAV.") from exc
+        if not len(arr) or not np.all(np.isfinite(arr)):
+            raise HTTPException(400, detail="Empty or non-finite audio.")
+        return arr, sr, path
+
     if guide_audio_base64.strip():
-        raw = base64.b64decode(guide_audio_base64.strip(), validate=True)
-        if len(raw) > MAX_GUIDE_WAV_BYTES:
-            raise HTTPException(status_code=413, detail="guide_audio_base64 exceeds 80 MiB cap.")
-        arr, sr = sf.read(io.BytesIO(raw), dtype="float32", always_2d=True)
-        return arr, int(sr), None
+        try:
+            raw = base64.b64decode(guide_audio_base64.strip(), validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(400, detail="Invalid base64 WAV.") from exc
+        if len(raw) > max_bytes:
+            raise HTTPException(413, detail="Guide audio exceeds the size limit.")
+        return decode(io.BytesIO(raw))
 
     clean_str = guide_wav_path.strip()
     if not clean_str:
@@ -143,13 +237,13 @@ def _validate_and_read_guide_wav(
     if not resolved.is_file():
         raise HTTPException(status_code=404, detail=f"guide_wav_path not found: {resolved.name}")
     size = resolved.stat().st_size
-    if size > MAX_GUIDE_WAV_BYTES:
-        raise HTTPException(status_code=413, detail="guide_wav_path exceeds 80 MiB limit.")
-
-    arr, sr = sf.read(str(resolved), dtype="float32", always_2d=True)
-    if not np.all(np.isfinite(arr)):
-        raise HTTPException(status_code=400, detail="guide_wav_path contains non-finite audio samples.")
-    return arr, int(sr), resolved
+    if size > max_bytes:
+        raise HTTPException(413, detail="Guide audio exceeds the size limit.")
+    try:
+        with safe_open_read_binary(resolved.parent, resolved.name, max_bytes=max_bytes) as source:
+            return decode(source, resolved)
+    except (OSError, ValueError) as exc:
+        raise HTTPException(403, detail="Cannot open verified guide WAV.") from exc
 
 
 def _resample_audio(audio_2d: np.ndarray, orig_sr: int, target_sr: int) -> np.ndarray:
@@ -171,21 +265,26 @@ def _to_stereo(audio: np.ndarray) -> np.ndarray:
     return arr[:, :2]
 
 
-def _load_sibling_accompaniment(guide_path: Path | None, target_sr: int, target_frames: int) -> np.ndarray | None:
-    """Loads sibling white-box accompaniment stems (`drums`, `bass`, `chords`, `arp`) when guide is `stems/vocal.wav`."""
+def _load_sibling_accompaniment(guide_path: Path | None, target_sr: int, target_frames: int,
+                                tracks: list[str] | None = None) -> np.ndarray | None:
+    """Mix the selected white-box stems when the guide is stems/vocal.wav."""
     if guide_path is None:
         return None
     stems_dir = guide_path.parent
-    if stems_dir.name.lower() != "stems":
+    if stems_dir.name.lower() != "stems" or guide_path.name.lower() != "vocal.wav":
         return None
     acc = np.zeros((target_frames, 2), dtype=np.float32)
     found_any = False
-    for stem_name in ("drums.wav", "bass.wav", "chords.wav", "arp.wav"):
+    for name in dict.fromkeys(tracks if tracks is not None else ("drums", "bass", "chords", "arp")):
+        if name.lower() == "vocal" or not re.fullmatch(r"[a-zA-Z0-9_-]{1,40}", name):
+            continue
+        stem_name = f"{name}.wav"
         sp = stems_dir / stem_name
         if not sp.is_file() or _has_reparse_point(sp):
             continue
         try:
-            s_arr, s_sr = sf.read(str(sp), dtype="float32", always_2d=True)
+            with safe_open_read_binary(stems_dir, sp.name, max_bytes=MAX_GUIDE_WAV_BYTES) as fh:
+                s_arr, s_sr = sf.read(fh, dtype="float32", always_2d=True)
             s_arr = _to_stereo(_resample_audio(s_arr, int(s_sr), target_sr))
             n = min(target_frames, len(s_arr))
             acc[:n] += s_arr[:n]
@@ -369,12 +468,29 @@ class OpenVoiceV2Runner:
             se_path = next(self.ses_dir.glob("*.pth"))
         return torch.load(str(se_path), map_location=self.device), se_path.stem
 
+    def _speaker_embedding(self, mono: np.ndarray):
+        import torch
+
+        with torch.no_grad():
+            tensor = torch.from_numpy(mono).float().to(self.device).unsqueeze(0)
+            spectrum = self._spectrogram_torch(
+                tensor, self.hps.data.filter_length, self.sr, self.hps.data.hop_length,
+                self.hps.data.win_length, center=False,
+            )
+            return self.model.ref_enc(spectrum.transpose(1, 2)).unsqueeze(-1).detach()
+
+    def extract_voice(self, audio: np.ndarray, sr: int) -> list[float]:
+        mono = _resample_audio(audio.mean(axis=1, keepdims=True), sr, self.sr)[:, 0]
+        return self._speaker_embedding(mono).cpu().float().numpy().reshape(-1).tolist()
+
     def render(
         self,
         req: Core2RenderRequest,
         guide_arr: np.ndarray | None,
         guide_sr: int | None,
         guide_path: Path | None,
+        *,
+        target_embedding: list[float] | None = None,
     ) -> tuple[np.ndarray, int, dict[str, Any]]:
         import torch
 
@@ -388,26 +504,24 @@ class OpenVoiceV2Runner:
         if float(np.max(np.abs(mono_ov))) <= 1e-4:
             mono_ov = _synthesize_harmonic_carrier(req.duration_seconds, self.sr, req.bpm)
 
-        tgt_se, speaker_key = self._select_target_se(req.language_mode, req.vocal_gender)
+        if target_embedding is not None:
+            tgt_se = torch.tensor(target_embedding, device=self.device, dtype=torch.float32).view(1, -1, 1)
+            speaker_key = req.voice_id
+        else:
+            tgt_se, speaker_key = self._select_target_se(req.language_mode, req.vocal_gender)
 
         # Extract source speaker embedding from voiced region (<= 12s)
         ref_slice = mono_ov[: min(len(mono_ov), self.sr * 12)]
         with torch.no_grad():
-            y_ref = torch.from_numpy(ref_slice).float().to(self.device).unsqueeze(0)
-            spec_ref = self._spectrogram_torch(
-                y_ref,
-                self.hps.data.filter_length,
-                self.sr,
-                self.hps.data.hop_length,
-                self.hps.data.win_length,
-                center=False,
-            ).to(self.device)
-            src_se = self.model.ref_enc(spec_ref.transpose(1, 2)).unsqueeze(-1).detach()
+            src_se = self._speaker_embedding(ref_slice)
+            if target_embedding is not None and src_se.shape != tgt_se.shape:
+                raise HTTPException(400, detail="Voice embedding does not match this OpenVoice model.")
 
             # Chunked voice conversion (<= 20s chunks) to bound peak VRAM on long songs
             chunk_samples = self.sr * 20
             converted_parts: list[np.ndarray] = []
             for offset in range(0, len(mono_ov), chunk_samples):
+                _checkpoint(offset / len(mono_ov), f"音色转换 {1 + offset // chunk_samples}/{math.ceil(len(mono_ov) / chunk_samples)}")
                 seg = mono_ov[offset : offset + chunk_samples]
                 if len(seg) < 512:
                     converted_parts.append(seg)
@@ -437,9 +551,13 @@ class OpenVoiceV2Runner:
         converted_mono = np.concatenate(converted_parts, axis=0) if converted_parts else mono_ov
         vocal_out = _resample_audio(converted_mono[:, None], self.sr, out_sr)
         vocal_stereo = _to_stereo(vocal_out)
+        if req.return_dry:
+            dry = _resample_audio(vocal_stereo, out_sr, 44100)
+            meta = dict(dry_vocal=True, mix_mode="isolated_vocal", target_speaker=speaker_key)
+            return dry[:round(req.duration_seconds*44100)], 44100, meta
 
         target_frames = max(256, int(round(req.duration_seconds * out_sr)))
-        acc = _load_sibling_accompaniment(guide_path, out_sr, target_frames)
+        acc = _load_sibling_accompaniment(guide_path, out_sr, target_frames, req.accompaniment_tracks)
         if acc is not None:
             v_fit = np.zeros((target_frames, 2), dtype=np.float32)
             n = min(target_frames, len(vocal_stereo))
@@ -595,12 +713,14 @@ class CosyVoice2Runner:
             prompt_bundle.pop("text_len", None)
             self.frontend.spk2info[cached_spk_id] = prompt_bundle
             try:
-                for st_sec, en_sec, text_line in phrases[:24]:
+                for index, (st_sec, en_sec, text_line) in enumerate(phrases):
+                    _checkpoint(index / len(phrases), f"合成人声 {index + 1}/{len(phrases)}")
                     norm_chunks = self.frontend.text_normalize(text_line, split=True, text_frontend=False)
                     if isinstance(norm_chunks, str):
                         norm_chunks = [norm_chunks]
                     seg_pieces: list[np.ndarray] = []
                     for chunk in norm_chunks:
+                        _checkpoint()
                         clean_chunk = str(chunk).strip()
                         if not clean_chunk:
                             continue
@@ -632,8 +752,12 @@ class CosyVoice2Runner:
 
         vocal_out = _resample_audio(timeline_cv, self.sample_rate, out_sr)
         vocal_stereo = _to_stereo(vocal_out)
+        if req.return_dry:
+            dry = _resample_audio(vocal_stereo, out_sr, 44100)
+            meta = dict(dry_vocal=True, mix_mode="isolated_vocal", phrases_synthesized=synthesized_count)
+            return dry[:round(req.duration_seconds*44100)], 44100, meta
         target_frames = max(256, int(round(req.duration_seconds * out_sr)))
-        acc = _load_sibling_accompaniment(guide_path, out_sr, target_frames)
+        acc = _load_sibling_accompaniment(guide_path, out_sr, target_frames, req.accompaniment_tracks)
         if acc is not None:
             v_fit = np.zeros((target_frames, 2), dtype=np.float32)
             n = min(target_frames, len(vocal_stereo))
@@ -646,6 +770,100 @@ class CosyVoice2Runner:
 
         master = _fit_duration_and_master(mixed, out_sr, req.duration_seconds, game_loop_mode=req.game_loop_mode)
         return master, out_sr, {"phrases_synthesized": synthesized_count, "mix_mode": mix_mode}
+
+
+def plan_longform_chunks(
+    total_duration_sec: float,
+    section_boundaries_sec: list[float] | None = None,
+    *,
+    max_single_sec: float = MAX_SINGLE_WINDOW_SEC,
+    target_chunk_sec: float = DEFAULT_CHUNK_TARGET_SEC,
+    overlap_sec: float = CHUNK_OVERLAP_SEC,
+) -> list[tuple[float, float]]:
+    """Splits >2m45s songs along musical section boundaries into 8GB-VRAM-safe overlapping windows."""
+    total = max(1.0, float(total_duration_sec))
+    if total <= max_single_sec:
+        return [(0.0, total)]
+
+    clean_bounds = sorted({round(float(b), 3) for b in (section_boundaries_sec or []) if 12.0 < float(b) < total - 12.0})
+    cuts: list[float] = [0.0]
+    cursor = 0.0
+    while total - cursor > max_single_sec:
+        ideal = cursor + target_chunk_sec
+        min_next = cursor + 45.0
+        max_next = min(total - 15.0, cursor + max_single_sec - overlap_sec)
+        candidates = [b for b in clean_bounds if min_next <= b <= max_next]
+        chosen = min(candidates, key=lambda b: abs(b - ideal)) if candidates else round(min(ideal, max_next), 3)
+        cuts.append(chosen)
+        cursor = chosen
+    cuts.append(total)
+
+    windows: list[tuple[float, float]] = []
+    for idx in range(len(cuts) - 1):
+        w_start = cuts[idx]
+        is_last = idx == len(cuts) - 2
+        w_end = cuts[idx + 1] if is_last else min(total, cuts[idx + 1] + overlap_sec)
+        windows.append((round(w_start, 3), round(w_end, 3)))
+    return windows
+
+
+def stitch_audio_chunks_equal_power(
+    chunks: list[np.ndarray],
+    sr: int,
+    overlap_sec: float = CHUNK_OVERLAP_SEC,
+) -> np.ndarray:
+    """Joins rendered stereo audio chunks with equal-power cosine crossfades at musical section joints."""
+    if not chunks:
+        return np.zeros((max(256, sr), 2), dtype=np.float32)
+    if len(chunks) == 1:
+        return _to_stereo(chunks[0])
+
+    ov_frames = max(64, int(round(overlap_sec * sr)))
+    acc = _to_stereo(chunks[0])
+    for nxt_raw in chunks[1:]:
+        nxt = _to_stereo(nxt_raw)
+        eff_ov = min(ov_frames, len(acc) // 3, len(nxt) // 3)
+        if eff_ov < 32:
+            acc = np.vstack([acc, nxt])
+            continue
+        theta = np.linspace(0.0, 0.5 * np.pi, eff_ov, dtype=np.float32)[:, None]
+        fade_out = np.cos(theta)
+        fade_in = np.sin(theta)
+        blended = acc[-eff_ov:] * fade_out + nxt[:eff_ov] * fade_in
+        acc = np.vstack([acc[:-eff_ov], blended, nxt[eff_ov:]])
+    return acc.astype(np.float32)
+
+
+def _slice_lyrics_for_window(lrc_text: str, vocal_gender: str, win_start: float, win_end: float) -> str:
+    """Extracts lyrics lines falling within `[win_start, win_end]` for chunked long-form rendering."""
+    if vocal_gender == "instrumental":
+        return "[Instrumental]"
+    out_lines: list[str] = []
+    for raw_ln in (lrc_text or "").splitlines():
+        ln = raw_ln.strip()
+        if not ln:
+            continue
+        m = _LRC_LINE_RE.match(ln)
+        if m:
+            ts = int(m.group(1)) * 60.0 + float(m.group(2))
+            body = m.group(3).strip()
+            if body and (win_start - 1.5 <= ts < win_end - 0.5):
+                out_lines.append(body)
+        else:
+            out_lines.append(ln)
+    return "\n".join(out_lines) if out_lines else "[Instrumental]"
+
+
+def _repaint_bounds(req: Core2RenderRequest) -> tuple[float, float]:
+    ids = req.section_ids
+    bounds = [*req.section_boundaries_sec, req.duration_seconds]
+    if req.repaint_section_id in req.locked_section_ids:
+        raise HTTPException(409, detail="Locked sections cannot be repainted.")
+    if (req.repaint_section_id not in ids or len(ids) != len(set(ids)) or len(bounds) != len(ids) + 1
+            or bounds[0] != 0 or not all(a < b for a, b in zip(bounds, bounds[1:]))):
+        raise HTTPException(400, detail="Invalid section timeline for repaint.")
+    index = ids.index(req.repaint_section_id)
+    return bounds[index], bounds[index + 1]
 
 
 class AceStep15Runner:
@@ -703,45 +921,90 @@ class AceStep15Runner:
             return "en"
         return "zh"
 
-    def render(
+    def _render_single_window(
         self,
-        req: Core2RenderRequest,
-        guide_arr: np.ndarray | None,
+        *,
+        caption: str,
+        lyrics_clean: str,
+        vocal_lang: str,
+        instrumental: bool,
+        bpm: int,
+        keyscale: str,
+        win_duration: float,
+        guide_win_arr: np.ndarray | None,
         guide_sr: int | None,
-        guide_path: Path | None,
-    ) -> tuple[np.ndarray, int, dict[str, Any]]:
-        caption = req.prompt_tags.strip() or f"{req.title}, {req.bpm} BPM, {req.key_root} {req.scale_mode}, studio mix"
-        lyrics_clean = self._clean_lyrics_for_acestep(req.timestamped_lyrics, req.vocal_gender)
-        vocal_lang = self._map_lang(req.language_mode, req.vocal_gender)
-        gen_duration = float(min(240.0, max(10.0, req.duration_seconds)))
-
+        cover_strength: float,
+        time_sig: str = "4/4",
+        repaint: tuple[float, float] | None = None,
+    ) -> tuple[np.ndarray, int, str]:
+        gen_duration = float(min(220.0, max(10.0, win_duration)))
+        use_cover = (
+            guide_win_arr is not None
+            and guide_sr is not None
+            and len(guide_win_arr) >= 256
+            and float(cover_strength) > 0.02
+            and float(np.max(np.abs(guide_win_arr))) > 1e-4
+        )
         with tempfile.TemporaryDirectory(prefix="mw_acestep_") as save_dir:
-            params = self._GenerationParams(
-                task_type="text2music",
-                thinking=False,
-                caption=caption,
-                lyrics=lyrics_clean,
-                instrumental=(req.vocal_gender == "instrumental"),
-                bpm=int(req.bpm),
-                keyscale=f"{req.key_root} {req.scale_mode}",
-                timesignature="4",
-                vocal_language=vocal_lang,
-                duration=gen_duration,
-                inference_steps=8,
-                guidance_scale=1.0,
-                seed=-1,
-            )
-            config = self._GenerationConfig(
-                batch_size=1,
-                audio_format="wav",
-            )
+            src_wav_str: str | None = None
+            task_mode = "text2music"
+            if use_cover or repaint:
+                guide_tmp = Path(save_dir) / "whitebox_guide_window.wav"
+                sf.write(str(guide_tmp), guide_win_arr, int(guide_sr), format="WAV", subtype="PCM_16")
+                src_wav_str = str(guide_tmp)
+                task_mode = "repaint" if repaint else "cover"
+
+            params_kwargs: dict[str, Any] = {
+                "task_type": task_mode,
+                "thinking": False,
+                "caption": caption,
+                "lyrics": lyrics_clean,
+                "instrumental": instrumental,
+                "bpm": int(bpm),
+                "keyscale": keyscale,
+                "timesignature": time_sig.split("/")[0],
+                "vocal_language": vocal_lang,
+                "duration": gen_duration,
+                "inference_steps": 8,
+                "guidance_scale": 1.0,
+                "seed": -1,
+            }
+            if repaint:
+                params_kwargs.update(src_audio=src_wav_str, repainting_start=repaint[0],
+                                     repainting_end=repaint[1], chunk_mask_mode="explicit")
+            elif use_cover and src_wav_str:
+                params_kwargs["src_audio"] = src_wav_str
+                params_kwargs["audio_cover_strength"] = float(np.clip(cover_strength, 0.05, 1.0))
+
+            params = self._GenerationParams(**params_kwargs)
+            config = self._GenerationConfig(batch_size=1, audio_format="wav")
             result = self._generate_music(
                 self.handler,
                 None,
                 params=params,
                 config=config,
                 save_dir=save_dir,
+                progress=lambda *args, **kwargs: _checkpoint(),
             )
+            _checkpoint()
+            if not result.success and "out of memory" in str(result.status_message).lower():
+                raise RuntimeError(result.status_message)
+            if (not result.success or not result.audios) and use_cover and not repaint:
+                # Graceful fallback to text2music if cover conditioning rejects ultra-short edge slice
+                params_kwargs.pop("src_audio", None)
+                params_kwargs.pop("audio_cover_strength", None)
+                params_kwargs["task_type"] = "text2music"
+                task_mode = "text2music"
+                result = self._generate_music(
+                    self.handler,
+                    None,
+                    params=self._GenerationParams(**params_kwargs),
+                    config=config,
+                    save_dir=save_dir,
+                    progress=lambda *args, **kwargs: _checkpoint(),
+                )
+                _checkpoint()
+
             if not result.success or not result.audios:
                 raise RuntimeError(f"ACE-Step 1.5 generation failed: {result.status_message}")
 
@@ -756,8 +1019,140 @@ class AceStep15Runner:
             else:
                 raise RuntimeError("ACE-Step 1.5 returned neither output WAV file nor audio tensor.")
 
-        master = _fit_duration_and_master(arr, int(sr), req.duration_seconds, game_loop_mode=req.game_loop_mode)
-        return master, int(sr), {"inference_steps": 8, "model_variant": "acestep-v15-turbo"}
+        return _to_stereo(arr), int(sr), task_mode
+
+    def _repaint(self, req: Core2RenderRequest, source: np.ndarray, sr: int):
+        start, end = _repaint_bounds(req)
+        # White-box masters may carry a 350 ms release tail. Keep that tail
+        # untouched when repainting the final section of a studio master.
+        if not -.05 <= len(source) / sr - req.duration_seconds <= .4:
+            raise HTTPException(409, detail="Source duration does not match repaint timeline.")
+        output = _to_stereo(source).copy()
+        # Preserve the original sample clock. Only the selected samples can change,
+        # even when the model returns a different rate, gain or context.
+        left = round(sr * start)
+        right = min(len(output), round(sr * end))
+        if right - left < 256:
+            raise HTTPException(400, detail="Invalid repaint window.")
+        chunks = plan_longform_chunks((right - left) / sr, max_single_sec=MAX_SINGLE_WINDOW_SEC - 16)
+        patches = []
+        for idx, (begin, finish) in enumerate(chunks):
+            _checkpoint(idx / len(chunks), f"局部重绘 {idx + 1}/{len(chunks)}")
+            a = left + round(begin * sr)
+            b = min(right, left + round(finish * sr))
+            i = max(0, a - 8 * sr)
+            j = min(len(output), b + 8 * sr)
+            generated, rate, _ = self._render_single_window(
+                caption=req.prompt_tags or req.title, bpm=req.bpm, time_sig=req.time_sig,
+                lyrics_clean=_slice_lyrics_for_window(req.timestamped_lyrics, req.vocal_gender, i / sr, j / sr),
+                vocal_lang=self._map_lang(req.language_mode, req.vocal_gender),
+                instrumental=req.vocal_gender == "instrumental", keyscale=f"{req.key_root} {req.scale_mode}",
+                win_duration=(j - i) / sr, guide_win_arr=output[i:j], guide_sr=sr,
+                cover_strength=req.cover_strength, repaint=((a - i) / sr, (b - i) / sr),
+            )
+            _checkpoint()
+            patch = _resample_audio(generated, rate, sr)[a - i : b - i]
+            if len(patch) < b - a - sr // 20 or not len(patch) or not np.all(np.isfinite(patch)):
+                raise RuntimeError("Invalid ACE-Step repaint output.")
+            patches.append(patch)
+        patch = stitch_audio_chunks_equal_power(patches, sr)
+        length = min(len(patch), right - left)
+        fade = min(round(0.06 * sr), length // 2)
+        env = np.ones((length, 1), dtype=np.float32)
+        if fade:
+            env[:fade, 0] = np.sin(np.linspace(0, np.pi / 2, fade)) ** 2
+            env[-fade:] = env[:fade][::-1]
+        region = output[left:left + length]
+        region[:] = region * (1 - env) + np.clip(patch[:length], -0.87, 0.87) * env
+        return output, sr, {"task_mode": "repaint", "chunk_count": len(chunks),
+                            "repaint_section_id": req.repaint_section_id, "repaint_window": [start, end]}
+
+    def render(
+        self,
+        req: Core2RenderRequest,
+        guide_arr: np.ndarray | None,
+        guide_sr: int | None,
+        guide_path: Path | None,
+    ) -> tuple[np.ndarray, int, dict[str, Any]]:
+        if req.repaint_section_id:
+            if guide_arr is None or not guide_sr:
+                raise HTTPException(400, detail="Repaint requires a verified source WAV.")
+            return self._repaint(req, guide_arr, guide_sr)
+        caption = req.prompt_tags.strip() or f"{req.title}, {req.bpm} BPM, {req.key_root} {req.scale_mode}, studio mix"
+        vocal_lang = self._map_lang(req.language_mode, req.vocal_gender)
+        instrumental = req.vocal_gender == "instrumental"
+        keyscale = f"{req.key_root} {req.scale_mode}"
+
+        windows = plan_longform_chunks(
+            req.duration_seconds,
+            req.section_boundaries_sec,
+            max_single_sec=660 if req.vram_tier==2 else MAX_SINGLE_WINDOW_SEC,
+            target_chunk_sec=DEFAULT_CHUNK_TARGET_SEC,
+            overlap_sec=CHUNK_OVERLAP_SEC,
+        )
+        torch = _try_import_torch()
+        rendered_chunks: list[np.ndarray] = []
+        chunk_sr: int = 48000
+        used_task_modes: list[str] = []
+
+        for idx, (w_start, w_end) in enumerate(windows):
+            _checkpoint(idx / len(windows), f"全曲渲染 {idx + 1}/{len(windows)}")
+            win_dur = max(4.0, w_end - w_start)
+            win_lyrics = (
+                self._clean_lyrics_for_acestep(req.timestamped_lyrics, req.vocal_gender)
+                if len(windows) == 1
+                else _slice_lyrics_for_window(req.timestamped_lyrics, req.vocal_gender, w_start, w_end)
+            )
+            guide_slice: np.ndarray | None = None
+            if guide_arr is not None and guide_sr is not None and guide_sr > 0:
+                s0 = max(0, min(len(guide_arr), int(round(w_start * guide_sr))))
+                s1 = max(s0, min(len(guide_arr), int(round(w_end * guide_sr))))
+                if s1 - s0 >= 256:
+                    guide_slice = guide_arr[s0:s1]
+
+            arr_chunk, sr_out, t_mode = self._render_single_window(
+                caption=caption,
+                time_sig=req.time_sig,
+                lyrics_clean=win_lyrics,
+                vocal_lang=vocal_lang,
+                instrumental=instrumental,
+                bpm=int(req.bpm),
+                keyscale=keyscale,
+                win_duration=win_dur,
+                guide_win_arr=guide_slice,
+                guide_sr=guide_sr,
+                cover_strength=req.cover_strength,
+            )
+            _checkpoint()
+            if idx == 0:
+                chunk_sr = sr_out
+            elif sr_out != chunk_sr:
+                arr_chunk = _resample_audio(arr_chunk, sr_out, chunk_sr)
+            # Trim/pad individual chunk to exact window duration before equal-power crossfade
+            target_win_frames = max(256, int(round(win_dur * chunk_sr)))
+            if len(arr_chunk) > target_win_frames:
+                arr_chunk = arr_chunk[:target_win_frames]
+            elif len(arr_chunk) < target_win_frames:
+                arr_chunk = np.pad(arr_chunk, ((0, target_win_frames - len(arr_chunk)), (0, 0)))
+
+            rendered_chunks.append(arr_chunk)
+            used_task_modes.append(t_mode)
+            if len(windows) > 1 and torch is not None and torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+        stitched = stitch_audio_chunks_equal_power(rendered_chunks, chunk_sr, overlap_sec=CHUNK_OVERLAP_SEC)
+        out_sr = int(guide_sr) if (guide_sr and 16000 <= int(guide_sr) <= 96000) else int(chunk_sr)
+        if out_sr != chunk_sr:
+            stitched = _resample_audio(stitched, chunk_sr, out_sr)
+
+        master = _fit_duration_and_master(stitched, out_sr, req.duration_seconds, game_loop_mode=req.game_loop_mode)
+        return master, out_sr, {
+            "inference_steps": 8,
+            "model_variant": "acestep-v15-turbo",
+            "task_mode": used_task_modes[0] if used_task_modes else "text2music",
+            "chunk_count": len(windows),
+            "cover_strength": round(float(req.cover_strength), 2),
+        }
 
 
 def _try_import_torch() -> Any:
@@ -769,19 +1164,61 @@ def _try_import_torch() -> Any:
         return None
 
 
+def fingerprint_models(root, engine, separated):
+    paths = {"openvoice_v2":["OpenVoice/checkpoints_v2/converter/checkpoint.pth"],
+             "ace_step_1_5":["ACE-Step/checkpoints/"+p for p in ("acestep-v15-turbo/model.safetensors",
+                  "Qwen3-Embedding-0.6B/model.safetensors","vae/diffusion_pytorch_model.safetensors")],
+             "cosyvoice_2":["CosyVoice/pretrained_models/CosyVoice2-0.5B/"+name for name in
+                  ("llm.pt","flow.pt","hift.pt","campplus.onnx","speech_tokenizer_v2.onnx","spk2info.pt")],
+             "demucs_v4":["Demucs/955717e8-8726e21a.th"]}
+    result = []
+    for model in [engine]+(["demucs_v4"] if separated else []):
+        for rel in paths.get(model,[]):
+            path = root/rel
+            if path.is_file():
+                with path.open("rb") as f:
+                    name = path.parent.name+"/"+path.name if path.parent.name=="Qwen3-Embedding-0.6B" else path.name
+                    result.append(dict(model=model,file=name,sha256=hashlib.file_digest(f,"sha256").hexdigest()))
+    return result
+
+
 class SingleSlotGPUModelManager:
     """Manages 8GB VRAM mutual exclusion across ACE-Step 1.5, OpenVoice V2, and CosyVoice 2."""
 
-    def __init__(self, models_dir: Path, workspace_root: Path, device: str | None = None) -> None:
+    def __init__(
+        self,
+        models_dir: Path,
+        workspace_root: Path,
+        device: str | None = None,
+        idle_unload_sec: float | None = None,
+    ) -> None:
         torch = _try_import_torch()
 
+        if idle_unload_sec is None:
+            env_idle = os.environ.get("MUSEWISH_GPU_IDLE_UNLOAD_SEC", "").strip()
+            try:
+                resolved_idle = float(env_idle) if env_idle else DEFAULT_IDLE_UNLOAD_SEC
+            except ValueError:
+                resolved_idle = DEFAULT_IDLE_UNLOAD_SEC
+        else:
+            resolved_idle = float(idle_unload_sec)
+
+        self.adapter_root = models_dir.absolute()
         self.models_dir = models_dir.resolve()
         self.workspace_root = workspace_root.resolve()
         self.device = device or ("cuda:0" if (torch is not None and torch.cuda.is_available()) else "cpu")
+        self.idle_unload_sec: float = max(0.0, resolved_idle)
         self._lock = threading.Lock()
+        self._jobs_lock = threading.Lock()
+        self._jobs: dict[str, _GPUJob] = {}
+        self._current: _GPUJob | None = None
         self._active_id: str | None = None
         self._active_runner: Any = None
+        self._active_renders: int = 0
+        self._last_used_monotonic: float = 0.0
+        self._idle_timer: threading.Timer | None = None
         self._builders: dict[str, tuple[Path, Callable[[], Any]]] = {
+            "alchemy": (self.models_dir, lambda: AlchemyRunner(self.models_dir, self.device)),
             "ace_step_1_5": (
                 self.models_dir / "ACE-Step",
                 lambda: AceStep15Runner(self.models_dir / "ACE-Step", self.device),
@@ -825,26 +1262,95 @@ class SingleSlotGPUModelManager:
             "vram_allocated_mb": 0.0,
         }
 
+    def _cancel_idle_timer_unlocked(self) -> None:
+        if self._idle_timer is not None:
+            self._idle_timer.cancel()
+            self._idle_timer = None
+
+    def _arm_idle_timer_unlocked(self) -> None:
+        self._cancel_idle_timer_unlocked()
+        if self._active_runner is None or self.idle_unload_sec <= 0.0 or self._active_renders > 0:
+            return
+        elapsed = max(0.0, time.monotonic() - self._last_used_monotonic) if self._last_used_monotonic > 0.0 else 0.0
+        delay = max(0.02, self.idle_unload_sec - elapsed)
+        timer = threading.Timer(delay, self._on_idle_timeout)
+        timer.daemon = True
+        self._idle_timer = timer
+        timer.start()
+
+    def _on_idle_timeout(self) -> None:
+        with self._lock:
+            self._idle_timer = None
+            if self._active_runner is None or self.idle_unload_sec <= 0.0 or self._active_renders > 0:
+                return
+            elapsed = time.monotonic() - self._last_used_monotonic
+            if elapsed + 0.02 >= self.idle_unload_sec:
+                self._evict_unlocked()
+            else:
+                self._arm_idle_timer_unlocked()
+
     def _evict_unlocked(self) -> str | None:
         torch = _try_import_torch()
 
+        self._cancel_idle_timer_unlocked()
         evicted = self._active_id
         self._active_runner = None
         self._active_id = None
         gc.collect()
         if torch is not None and torch.cuda.is_available():
-            torch.cuda.empty_cache()
-            torch.cuda.ipc_collect()
+            try:
+                torch.cuda.empty_cache()
+                torch.cuda.ipc_collect()
+            except RuntimeError:
+                logging.warning("CUDA cache reclamation could not finish.", exc_info=True)
         return evicted
 
     def free_vram(self) -> dict[str, Any]:
         with self._lock:
             evicted = self._evict_unlocked()
-            return {"freed": True, "evicted_model": evicted, **self.vram_telemetry()}
+            return {
+                "freed": True,
+                "evicted_model": evicted,
+                "active_loaded_model": self._active_id,
+                "idle_unload_sec": round(self.idle_unload_sec, 1),
+                **self.vram_telemetry(),
+            }
+
+    def set_idle_policy(self, idle_unload_sec: float) -> dict[str, Any]:
+        with self._lock:
+            self.idle_unload_sec = max(0.0, float(idle_unload_sec))
+            if self._active_runner is not None and self.idle_unload_sec > 0.0:
+                if self._last_used_monotonic <= 0.0:
+                    self._last_used_monotonic = time.monotonic()
+                if (time.monotonic() - self._last_used_monotonic) >= self.idle_unload_sec and self._active_renders == 0:
+                    evicted = self._evict_unlocked()
+                    return {
+                        "updated": True,
+                        "idle_unload_sec": round(self.idle_unload_sec, 1),
+                        "evicted_model": evicted,
+                        "active_loaded_model": self._active_id,
+                        **self.vram_telemetry(),
+                    }
+                self._arm_idle_timer_unlocked()
+            else:
+                self._cancel_idle_timer_unlocked()
+            return {
+                "updated": True,
+                "idle_unload_sec": round(self.idle_unload_sec, 1),
+                "evicted_model": None,
+                "active_loaded_model": self._active_id,
+                **self.vram_telemetry(),
+            }
+
+    def close(self) -> None:
+        with self._lock:
+            self._cancel_idle_timer_unlocked()
 
     def preload(self, engine_id: str) -> None:
         with self._lock:
             self._ensure_loaded_unlocked(engine_id)
+            self._last_used_monotonic = time.monotonic()
+            self._arm_idle_timer_unlocked()
 
     def _ensure_loaded_unlocked(self, engine_id: str) -> Any:
         if engine_id not in self._builders:
@@ -863,19 +1369,183 @@ class SingleSlotGPUModelManager:
         self._active_id = engine_id
         return self._active_runner
 
-    def execute_render(self, engine_id: str, req: Core2RenderRequest) -> dict[str, Any]:
-        guide_arr, guide_sr, guide_path = _validate_and_read_guide_wav(
-            req.guide_wav_path,
-            req.guide_audio_base64,
-            self.workspace_root,
-        )
+    def cancel(self, identity: str = "") -> dict:
+        # Acquiring the model lock here would make cancellation wait for inference.
+        with self._jobs_lock:
+            job = self._jobs.get(identity) if identity else self._current
+            if job:
+                job.cancelled.set()
+            return {"cancelled": job is not None, "job_id": job.identity if job else identity}
+
+    def progress(self, identity: str) -> dict:
+        with self._jobs_lock:
+            job = self._jobs.get(identity)
+            if not job:
+                return {"active": False}
+            fraction, stage = job.progress
+            return {"active": True, "fraction": fraction, "stage": stage, "cancelled": job.cancelled.is_set()}
+
+    def _with_slot(self, engine_id: str, request_id: str, operation: Callable, *, auto_free: bool = False):
+        job = _GPUJob(request_id or uuid.uuid4().hex)
+        with self._jobs_lock:
+            if job.identity in self._jobs:
+                raise HTTPException(409, detail="GPU job already registered.")
+            self._jobs[job.identity] = job
+        token = _job.set(job)
+        try:
+            with self._lock:
+                _checkpoint(0, "载入模型")
+                with self._jobs_lock:
+                    self._current = job
+                self._cancel_idle_timer_unlocked()
+                self._active_renders += 1
+                clear_slot = auto_free
+                try:
+                    self._ensure_loaded_unlocked(engine_id)
+                    _checkpoint()
+                    result = operation(self._active_runner)
+                    _checkpoint()
+                    return result
+                except Exception as exc:
+                    torch = _try_import_torch()
+                    oom_type = getattr(getattr(torch, "cuda", None), "OutOfMemoryError", ())
+                    oom = isinstance(exc, oom_type) or "out of memory" in str(exc).lower()
+                    if oom or job.cancelled.is_set():
+                        # Release the failing model's tensors before GC and empty_cache.
+                        clear_slot = True
+                        exc.__traceback__ = None
+                        if oom:
+                            raise HTTPException(503, detail={"code": "cuda_oom", "engine": engine_id,
+                                                             "retryable": True, "job_id": job.identity}) from None
+                        _checkpoint()
+                    raise
+                finally:
+                    with self._jobs_lock:
+                        self._current = None
+                        self._jobs.pop(job.identity, None)
+                    self._active_renders -= 1
+                    self._last_used_monotonic = time.monotonic()
+                    if clear_slot or job.cancelled.is_set():
+                        self._evict_unlocked()
+                    else:
+                        self._arm_idle_timer_unlocked()
+        finally:
+            with self._jobs_lock:
+                if self._jobs.get(job.identity) is job:
+                    self._jobs.pop(job.identity)
+            _job.reset(token)
+
+    def _analysis_source(self, req: AlchemyRequest):
+        arr, sr, _ = _validate_and_read_guide_wav(req.guide_wav_path, req.guide_audio_base64, self.workspace_root,
+                                                 max_bytes=MAX_ANALYSIS_BYTES, max_seconds=90)
+        if arr is None or not sr:
+            raise HTTPException(400, detail="A source WAV is required.")
+        return arr, sr
+
+    def transcribe(self, req: AlchemyRequest) -> dict:
+        arr, sr = self._analysis_source(req)
+        try:
+            return self._with_slot("alchemy", req.job_id,
+                                   lambda runner: runner.transcribe(_to_stereo(arr), sr, _checkpoint))
+        except HTTPException as exc:
+            if exc.status_code != 503 or isinstance(exc.detail, dict):
+                raise
+            reason = "missing_weights"
+        except (ImportError, FileNotFoundError):
+            reason = "missing_runtime_or_weights"
+        except (RuntimeError, ValueError, OSError):
+            logging.exception("Alchemy transcription failed.")
+            reason = "inference_unavailable"
+        return {"degraded": True, "reason": reason, "engine": "demucs_v4_basic_pitch_onnx",
+                "tracks": {}, "notes": [], "reference_melody_intervals": [], "evaluated": False}
+
+    def extract_voice(self, req: VoiceRequest) -> dict:
+        arr, sr = self._analysis_source(req)
+        if not 5 * sr <= len(arr) <= 15 * sr or np.max(np.abs(arr.mean(axis=1))) <= 1e-4:
+            raise HTTPException(400, detail="Expected a non-silent 5–15 s dry vocal.")
+        embedding = self._with_slot("openvoice_v2", req.job_id, lambda runner: runner.extract_voice(arr, sr))
+        if not len(embedding) or len(embedding) > 2048 or not np.all(np.isfinite(embedding)):
+            raise HTTPException(503, detail="Invalid voice embedding.")
+        identity = "voice_" + uuid.uuid4().hex
+        info = {"voice_id": identity, "name": req.name, "duration_sec": round(len(arr) / sr, 4),
+                "engine": "openvoice_v2", "source_pcm_sha256": hashlib.sha256(arr.tobytes()).hexdigest()}
+        try:
+            safe_write_text_atomic(self.workspace_root, f"projects/_personas/voices/{identity}.json",
+                                   json.dumps({**info, "embedding": embedding}, ensure_ascii=False, allow_nan=False))
+        except (ValueError, OSError) as exc:
+            raise HTTPException(403, detail="Voice storage is unavailable.") from exc
+        return info
+
+    def _read_voice(self, voice_id: str) -> list[float]:
+        try:
+            data = json.loads(safe_read_text(self.workspace_root, f"projects/_personas/voices/{voice_id}.json",
+                                             max_bytes=128 * 1024))
+            if data["voice_id"] != voice_id or data["engine"] != "openvoice_v2":
+                raise ValueError("Mismatched voice card.")
+            embedding = np.asarray(data["embedding"], dtype=np.float32)
+            if embedding.ndim != 1 or not 1 <= embedding.size <= 2048 or not np.all(np.isfinite(embedding)):
+                raise ValueError("Invalid voice embedding.")
+            return embedding.tolist()
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            raise HTTPException(404, detail="Voice card missing or invalid.") from exc
+
+    def execute_render(self, engine_id: str, req: Core2RenderRequest, *, streaming=False) -> dict[str, Any]:
+        if req.repaint_section_id:
+            if engine_id != "ace_step_1_5":
+                raise HTTPException(400, detail="Repaint requires ACE-Step.")
+            _repaint_bounds(req)
+        if req.voice_id and engine_id != "openvoice_v2":
+            raise HTTPException(400, detail="Voice cards require OpenVoice V2.")
+        kwargs = {"target_embedding": self._read_voice(req.voice_id)} if req.voice_id else {}
+        source = _validate_and_read_guide_wav(req.guide_wav_path, req.guide_audio_base64, self.workspace_root)
         t0 = time.perf_counter()
-        with self._lock:
-            runner = self._ensure_loaded_unlocked(engine_id)
-            master_stereo, sr, extra_meta = runner.render(req, guide_arr, guide_sr, guide_path)
-            vram_snap = self.vram_telemetry()
+        adapter = None
+        def generate(runner):
+            nonlocal adapter
+            if not req.lora_id:
+                return runner.render(req,*source,**kwargs)
+            if engine_id != "ace_step_1_5":
+                raise HTTPException(422, "LoRA requires ACE-Step")
+            from studio_core.lora import snapshot, mount
+            data,adapter = snapshot(self.adapter_root,req.lora_id)
+            with mount(runner.handler.model.decoder,data,req.lora_strength):
+                return runner.render(req,*source,**kwargs)
+        master_stereo, sr, extra_meta = self._with_slot(
+            engine_id, req.job_id, generate,
+            auto_free=req.auto_free_after_render,
+        )
+        if req.auto_free_after_render:
+            extra_meta = {**extra_meta, "auto_freed_model": engine_id}
+        tracks = {}
+        if engine_id == "ace_step_1_5":
+            extra_meta["stems_split"] = False
+            if req.auto_split_stems and (self.models_dir / "Demucs/955717e8-8726e21a.th").is_file():
+                try:
+                    parts = self._with_slot("alchemy", req.job_id,
+                        lambda runner: runner.separate(master_stereo, sr, _checkpoint),
+                        auto_free=req.auto_free_after_render)
+                    parts = {k:_encode_pcm16_wav_bytes(v,44100) for k,v in parts.items()}
+                    if streaming:
+                        tracks = parts
+                        extra_meta["stems_split"] = True
+                    elif sum(map(len,parts.values()))*4/3 + len(master_stereo)*6 < 235*1024**2:
+                        extra_meta.update(stems_split=True, separated_audio={
+                            k:base64.b64encode(v).decode("ascii") for k,v in parts.items()})
+                    else:
+                        extra_meta["split_reason"] = "Separated audio exceeds local transfer limit"
+                except (ValueError, FileNotFoundError, ImportError) as error:
+                    extra_meta["split_reason"] = str(error)
+        vram_snap = self.vram_telemetry()
 
         wav_bytes = _encode_pcm16_wav_bytes(master_stereo, sr)
+        extra_meta.update(audio_sha256=hashlib.sha256(wav_bytes).hexdigest(),
+                          stem_sha256={k:hashlib.sha256(base64.b64decode(v)).hexdigest()
+                                       for k,v in extra_meta.get("separated_audio",{}).items()},
+                          neural_model_checkpoints=fingerprint_models(self.models_dir,engine_id,extra_meta.get("stems_split")) + ([adapter] if adapter else []))
+        if streaming:
+            return {"tracks":{"master":wav_bytes, **tracks}, "dry_vocal":extra_meta.get("dry_vocal",False),
+                    "target_speaker":extra_meta.get("target_speaker"),
+                    "neural_model_checkpoints":extra_meta["neural_model_checkpoints"]}
         elapsed = round(time.perf_counter() - t0, 3)
 
         exchange_env = os.environ.get("MUSEWISH_GPU_EXCHANGE_DIR", "").strip()
@@ -883,10 +1553,7 @@ class SingleSlotGPUModelManager:
             ex_root = Path(exchange_env)
             if not _has_reparse_point(ex_root) and ex_root.is_dir():
                 fname = f"{engine_id}_{uuid.uuid4().hex[:10]}.wav"
-                target = ex_root / fname
-                tmp_part = ex_root / f".{fname}.part"
-                tmp_part.write_bytes(wav_bytes)
-                tmp_part.replace(target)
+                safe_write_bytes_atomic(ex_root, fname, wav_bytes)
                 return {
                     "engine": engine_id,
                     "exchange_file": fname,
@@ -908,25 +1575,32 @@ class SingleSlotGPUModelManager:
         }
 
     def health_payload(self) -> dict[str, Any]:
+        from studio_core.lora import scan_loras
         provisioned = self.provisioned_models()
+        idle_remaining: float | None = None
+        if self._active_id is not None and self.idle_unload_sec > 0.0 and self._last_used_monotonic > 0.0:
+            idle_remaining = round(max(0.0, self.idle_unload_sec - (time.monotonic() - self._last_used_monotonic)), 1)
         return {
             "status": "ok",
             "models": provisioned,
             "active_loaded_model": self._active_id,
-            "models_dir": str(self.models_dir),
+            "idle_unload_sec": round(self.idle_unload_sec, 1),
+            "idle_remaining_sec": idle_remaining,
+            "models_dir": str(self.models_dir), **scan_loras(self.adapter_root),
             **self.vram_telemetry(),
         }
 
 
 def create_gpu_worker_app(
     models_dir: str | Path = DEFAULT_MODELS_DIR,
-    workspace_root: str | Path = REPO_ROOT,
+    workspace_root: str | Path = DEFAULT_DATA_ROOT,
     device: str | None = None,
+    idle_unload_sec: float | None = None,
     manager: SingleSlotGPUModelManager | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="MuseWish Phase 2 Local 8GB GPU Worker",
-        version="1.0.0",
+        version="1.1.0",
         docs_url=None,
         redoc_url=None,
     )
@@ -934,16 +1608,93 @@ def create_gpu_worker_app(
         models_dir=Path(models_dir),
         workspace_root=Path(workspace_root),
         device=device,
+        idle_unload_sec=idle_unload_sec,
     )
     app.state.gpu_manager = mgr
+    import secrets
+    from fastapi.responses import JSONResponse
+    token = os.environ.get("MUSEWISH_WORKER_TOKEN","")
+    app.state.shutdown = threading.Event()
+    app.state.last_request = time.monotonic()
+    app.state.busy = 0
+
+    @app.middleware("http")
+    async def authenticate(request,call_next):
+        if token and not secrets.compare_digest(request.headers.get("authorization","").encode(),
+                                                 ("Bearer "+token).encode()):
+            return JSONResponse({"detail":"Unauthorized"},status_code=401)
+        app.state.busy += 1
+        try:
+            return await call_next(request)
+        finally:
+            app.state.last_request = time.monotonic()
+            app.state.busy -= 1
+
+    @app.post("/v1/shutdown")
+    async def shutdown():
+        if not token:
+            raise HTTPException(403,detail="Remote sessions only")
+        app.state.shutdown.set()
+        return {"shutdown":True}
 
     @app.get("/health")
     def get_health() -> dict[str, Any]:
-        return mgr.health_payload()
+        return {**mgr.health_payload(), "wav_stream":True}
+
+    @app.post("/v1/stream/{engine}")
+    async def stream(engine:str, req:Core2RenderRequest):
+        # The authenticated tunnel can be idle for minutes during model loading.
+        import asyncio
+        from fastapi.responses import StreamingResponse
+        if (token and req.guide_wav_path) or engine not in ("cosyvoice_2","ace_step_1_5","openvoice_v2"):
+            raise HTTPException(403,detail="Invalid stream request")
+
+        async def frames():
+            app.state.busy += 1
+            try:
+                task = asyncio.create_task(asyncio.to_thread(mgr.execute_render, engine, req, streaming=True))
+                while not task.done():
+                    yield b"\n"
+                    await asyncio.wait([task],timeout=10)
+                result = task.result()
+                tracks = result.pop("tracks")
+                result["tracks"] = [{"name":k,"bytes":len(v),"sha256":hashlib.sha256(v).hexdigest()}
+                                    for k,v in tracks.items()]
+                yield json.dumps(result,separators=(",",":")).encode()+b"\n"
+                for data in tracks.values():
+                    for start in range(0,len(data),1<<18):
+                        yield data[start:start+(1<<18)]
+            except Exception:
+                yield b'{"failed":true}\n'
+            finally:
+                app.state.busy -= 1
+                app.state.last_request = time.monotonic()
+        return StreamingResponse(frames(),media_type="application/octet-stream",
+                                 headers={"Cache-Control":"no-store, no-transform"})
 
     @app.post("/v1/free")
     def post_free_vram() -> dict[str, Any]:
         return mgr.free_vram()
+
+    @app.post("/v1/cancel")
+    async def post_cancel(req: CancelRequest | None = None) -> dict:
+        return mgr.cancel(req.job_id if req else "")
+
+    @app.get("/v1/progress")
+    async def get_progress(job_id: str) -> dict:
+        return mgr.progress(job_id)
+
+    @app.post("/v1/alchemy/separate-and-transcribe")
+    def post_transcription(req: AlchemyRequest) -> dict:
+        return mgr.transcribe(req)
+
+    @app.post("/v1/voices/extract")
+    def post_voice(req: VoiceRequest) -> dict:
+        return mgr.extract_voice(req)
+
+    @app.post("/v1/idle-policy")
+    def post_idle_policy(req: IdlePolicyRequest) -> dict[str, Any]:
+        return mgr.set_idle_policy(req.idle_unload_sec)
 
     @app.post("/v1/ace-step/generate")
     def post_acestep_generate(req: Core2RenderRequest) -> dict[str, Any]:
@@ -965,19 +1716,28 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", default="127.0.0.1", help="Loopback bind host (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8019, help="Bind port (default: 8019)")
     parser.add_argument("--models-dir", default=str(DEFAULT_MODELS_DIR), help="Path to .phase2_models directory")
-    parser.add_argument("--workspace-root", default=str(REPO_ROOT), help="Path to MuseWish workspace root")
+    parser.add_argument("--workspace-root", default=str(DEFAULT_DATA_ROOT), help="Path to MuseWish workspace root")
     parser.add_argument(
         "--preload",
         choices=["ace_step_1_5", "openvoice_v2", "cosyvoice_2"],
         default=None,
         help="Optionally preload one engine into VRAM at startup",
     )
+    parser.add_argument(
+        "--idle-unload-sec",
+        type=float,
+        default=None,
+        help="Auto-unload active model from VRAM after N idle seconds (default: 180; 0 disables)",
+    )
     parser.add_argument("--check", action="store_true", help="Run dry-run health & model directory preflight check")
     args = parser.parse_args(argv)
 
+    if args.host not in ("localhost","127.0.0.1","::1") and not os.environ.get("MUSEWISH_WORKER_TOKEN"):
+        parser.error("External workers require authentication")
     mgr = SingleSlotGPUModelManager(
         models_dir=Path(args.models_dir),
         workspace_root=Path(args.workspace_root),
+        idle_unload_sec=args.idle_unload_sec,
     )
     health = mgr.health_payload()
     if args.check:
@@ -991,7 +1751,12 @@ def main(argv: list[str] | None = None) -> int:
     import uvicorn
 
     app = create_gpu_worker_app(manager=mgr)
-    uvicorn.run(app, host=args.host, port=int(args.port), log_level="info")
+    server = uvicorn.Server(uvicorn.Config(app,host=args.host,port=args.port,log_level="info"))
+    def stop_requested():
+        app.state.shutdown.wait()
+        server.should_exit = True
+    threading.Thread(target=stop_requested,daemon=True).start()
+    server.run()
     return 0
 
 

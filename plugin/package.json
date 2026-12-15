@@ -1,0 +1,24 @@
+{
+  "name": "muse-wish-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "description": "Antigravity dual-habitat plugin & MCP App side-pane mini wish console for MuseWish Studio (100% MIT Clean-Room).",
+  "scripts": {
+    "build": "node scripts/build-ui.mjs",
+    "start": "node server/index.mjs",
+    "test": "node tests/smoke_mcp.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.0.1",
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

@@ -5,9 +5,9 @@
    alignment + monochrome/color-compatible engraving CSS.
 2. `lyric_card.html`: Obsidian-Aurora interactive rotating 33⅓ RPM vinyl lyric card synced to `<audio>`
    or standalone beat-clock timer, with zero external CDN dependencies.
-3. `export_project_bundle`: Packages `master.wav`, 5 `stems/*.wav` (plus `game_layers/*.wav`),
+3. `export_project_bundle`: Packages `master.wav`, dynamic `stems/*.wav` (plus `game_layers/*.wav`),
    `song.mid`, `lead_sheet.html`, `lyric_card.html`, `prompt_tags.txt`, `blueprint.json`,
-   and `qa_report.json` into a verified `.zip` release bundle.
+   `score.musicxml`, `lyrics.lrc`, `qa_report.json` and provenance into a verified release bundle.
 """
 
 from __future__ import annotations
@@ -27,17 +27,21 @@ from typing import Any
 import soundfile as sf
 
 from ..audio.engine_router import AudioEngineRouter
-from ..audio.offline_synth import DEFAULT_SAMPLE_RATE
+from ..audio.offline_synth import DEFAULT_SAMPLE_RATE, canonical_pcm16_info
+from ..audio.remix import file_batch
 from ..audio_qa_gate import compute_blueprint_hash, run_audio_qa_gate
-from ..models import QAReport, SectionSpec, WishBlueprint, utc_now_iso
+from ..models import QAReport, SectionSpec, WishBlueprint, quarter_beats_per_bar, utc_now_iso
+from ..job_progress import report
+from .score import lyrics_lrc, musicxml
 from ..safe_fs import (
     assert_safe_descendant,
     assert_safe_root_dir,
     directory_session,
+    open_session_file,
+    sha256_bytes, read_for_digest,
     replace_session_entry,
     is_reparse_or_symlink,
-    safe_copy_file_verified,
-    safe_mkdir_within,
+    write_session_file,
     safe_read_bytes,
     safe_read_text,
     safe_write_text_atomic,
@@ -51,24 +55,48 @@ REQUIRED_GAME_LAYER_NAMES: tuple[str, ...] = ("calm", "tension", "combat")
 _SAFE_TRACK_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]{1,40}$")
 
 
+def expected_stem_names_for_blueprint(blueprint: WishBlueprint) -> tuple[str, ...]:
+    """Returns canonical 5 stems plus any explicitly declared valid tracks in `blueprint.tracks_mix` (no blind rglob)."""
+    names = list(REQUIRED_STEM_NAMES)
+    seen = set(names)
+    for tr in blueprint.tracks_mix or []:
+        tname = str(tr.name or "").strip()
+        if tname and tname not in seen and _SAFE_TRACK_NAME_RE.match(tname):
+            seen.add(tname)
+            names.append(tname)
+    return tuple(names[:24])
+
+
 class QAEvaluationError(RuntimeError):
     """Raised when deterministic 4-Gate QA fails with an unexpected I/O or runtime exception."""
 
 
-def _inspect_wav_digest(root_dir: Path, rel_path: str) -> dict[str, Any]:
+def _inspect_wav_digest(root_dir: Path, rel_path: str, *, directory=None) -> dict[str, Any]:
     """Reads WAV header metadata and SHA-256 digest through a single verified handle."""
-    raw = safe_read_bytes(root_dir, rel_path)
+    if directory is None:
+        raw = safe_read_bytes(root_dir, rel_path)
+    else:
+        with open_session_file(directory, rel_path) as stream:
+            raw = read_for_digest(stream)
+    return _wav_digest(raw, rel_path)
+
+
+def _wav_digest(raw, rel_path):
     if len(raw) < 44 or raw[:4] != b"RIFF" or raw[8:12] != b"WAVE":
         raise ValueError(f"Invalid WAV container at '{rel_path}'.")
-    info = sf.info(io.BytesIO(raw))
-    sha = hashlib.sha256(raw).hexdigest()
+    fmt = canonical_pcm16_info(raw[:44])
+    if fmt and fmt[1] == len(raw) - 44:
+        rate, frames, channels = fmt[0], fmt[1] // 4, 2
+    else:
+        info = sf.info(io.BytesIO(raw))
+        rate, frames, channels = int(info.samplerate), int(info.frames), int(info.channels)
     return {
-        "sha256": sha,
+        "sha256": sha256_bytes(raw),
         "bytes": len(raw),
-        "sample_rate": int(info.samplerate),
-        "frames": int(info.frames),
-        "channels": int(info.channels),
-        "duration_sec": round(float(info.frames) / max(1, int(info.samplerate)), 4),
+        "sample_rate": rate,
+        "frames": frames,
+        "channels": channels,
+        "duration_sec": round(float(frames) / max(1, rate), 4),
     }
 
 
@@ -82,61 +110,74 @@ def build_render_credential(
     scope: str = "audio",
     generation_id: str = "",
     active_variant: str = "A",
+    provenance: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Builds a verifiable render credential binding blueprint, engine, sample rate, and WAV SHA-256 digests."""
-    root = assert_safe_root_dir(audio_dir, allow_missing=False)
-    master_wav = assert_safe_descendant(root, root / "master.wav", allow_equal=False)
-    if not master_wav.is_file():
-        raise FileNotFoundError(f"Cannot build render credential: '{master_wav}' does not exist.")
-    master_meta = _inspect_wav_digest(root, "master.wav")
-    actual_sr = int(master_meta["sample_rate"])
-    if sample_rate is not None and actual_sr != int(sample_rate) and engine_mode == "symbolic_whitebox":
-        raise ValueError(f"Rendered master sample rate {actual_sr} Hz does not match requested {sample_rate} Hz.")
+    root = Path(os.path.abspath(audio_dir))
+    # One validated handle tree, including the manifest write. No per-track
+    # absolute path probes or second opens after checking a directory entry.
+    with directory_session(root) as directory:
+        # Keep all parent handles pinned until the last read completes. The
+        # master and stems are independent, including their SHA-256 passes.
+        with ExitStack() as stack:
+            def folder_handle(folder):
+                try:
+                    return stack.enter_context(directory.directory((folder,)))
+                except FileNotFoundError:
+                    return None
 
-    stems_meta: dict[str, dict[str, Any]] = {}
-    stems_dir = root / "stems"
-    if stems_dir.exists() and not is_reparse_or_symlink(stems_dir) and stems_dir.is_dir():
-        assert_safe_descendant(root, stems_dir, allow_equal=False)
-        for stem_name in REQUIRED_STEM_NAMES:
-            rel_stem = f"stems/{stem_name}.wav"
-            stem_fp = root / "stems" / f"{stem_name}.wav"
-            if stem_fp.exists() and not is_reparse_or_symlink(stem_fp) and stem_fp.is_file():
-                stems_meta[stem_name] = {
-                    "rel": rel_stem,
-                    **_inspect_wav_digest(root, rel_stem),
-                }
+            stream = stack.enter_context(open_session_file(directory, "master.wav"))
+            stems_dir, layers_dir = folder_handle("stems"), folder_handle("game_layers")
+            size = max(1, os.fstat(stream.fileno()).st_size)
+            workers = min(10, max(1, (128 << 20) // size))
+            submit = stack.enter_context(file_batch(workers))
+            master = submit(lambda: _wav_digest(read_for_digest(stream), "master.wav"))
 
-    layers_meta: dict[str, dict[str, Any]] = {}
-    layers_dir = root / "game_layers"
-    if layers_dir.exists() and not is_reparse_or_symlink(layers_dir) and layers_dir.is_dir():
-        assert_safe_descendant(root, layers_dir, allow_equal=False)
-        for layer_name in REQUIRED_GAME_LAYER_NAMES:
-            rel_layer = f"game_layers/{layer_name}.wav"
-            layer_fp = root / "game_layers" / f"{layer_name}.wav"
-            if layer_fp.exists() and not is_reparse_or_symlink(layer_fp) and layer_fp.is_file():
-                layers_meta[layer_name] = {
-                    "rel": rel_layer,
-                    **_inspect_wav_digest(root, rel_layer),
-                }
+            def inspect(parent, name):
+                try:
+                    return _inspect_wav_digest(root, name + ".wav", directory=parent)
+                except FileNotFoundError:
+                    return None
 
-    credential = {
-        "schema_version": 2,
-        "scope": scope,
-        "generation_id": str(generation_id or ""),
-        "active_variant": str(active_variant or "A"),
-        "blueprint_hash": compute_blueprint_hash(blueprint),
-        "engine_mode": str(engine_mode),
-        "requested_engine": str(requested_engine or engine_mode),
-        "sample_rate": actual_sr,
-        "requested_sample_rate": int(sample_rate) if sample_rate is not None else actual_sr,
-        "game_loop_mode": bool(blueprint.game_loop_mode),
-        "master": {"rel": "master.wav", **master_meta},
-        "stems": stems_meta,
-        "game_layers": layers_meta,
-        "rendered_at": utc_now_iso(),
-    }
-    safe_write_text_atomic(root, "render_manifest.json", json.dumps(credential, ensure_ascii=False, indent=2))
-    return credential
+            def collect(parent, names):
+                if parent is None:
+                    return {}
+                return {n: submit(inspect, parent, n) for n in names}
+
+            def records(folder, pending):
+                return {n: {"rel": f"{folder}/{n}.wav", **meta}
+                        for n, task in pending.items() if (meta := task.result()) is not None}
+
+            stems = collect(stems_dir, expected_stem_names_for_blueprint(blueprint))
+            layers = collect(layers_dir, REQUIRED_GAME_LAYER_NAMES)
+            master_meta = master.result()
+            actual_sr = int(master_meta["sample_rate"])
+            if sample_rate is not None and actual_sr != int(sample_rate) and engine_mode == "symbolic_whitebox":
+                raise ValueError(f"Rendered master sample rate {actual_sr} Hz does not match requested {sample_rate} Hz.")
+            stems_meta = records("stems", stems)
+            layers_meta = records("game_layers", layers)
+
+        credential = {
+            "schema_version": 2,
+            "scope": scope,
+            "generation_id": str(generation_id or ""),
+            "active_variant": str(active_variant or "A"),
+            "blueprint_hash": compute_blueprint_hash(blueprint),
+            "engine_mode": str(engine_mode),
+            "requested_engine": str(requested_engine or engine_mode),
+            "sample_rate": actual_sr,
+            "requested_sample_rate": int(sample_rate) if sample_rate is not None else actual_sr,
+            "game_loop_mode": bool(blueprint.game_loop_mode),
+            "master": {"rel": "master.wav", **master_meta},
+            "stems": stems_meta,
+            "game_layers": layers_meta,
+            "rendered_at": utc_now_iso(),
+        }
+        for field in ("acoustic_sample_packs","neural_model_checkpoints"):
+            credential[field] = (provenance or {}).get(field,[])
+        encoded = json.dumps(credential, ensure_ascii=False, indent=2).encode("utf-8")
+        write_session_file(directory, "render_manifest.json", lambda stream: stream.write(encoded))
+        return credential
 
 
 def verify_render_credential_detailed(
@@ -175,12 +216,20 @@ def verify_render_credential_detailed(
         if expected_engine_mode != c_eng and expected_engine_mode != c_req:
             return False, "engine_mode_mismatch", None
 
+    try:
+        with directory_session(root) as directory:
+            return _verify_wavs(root, directory, cred, expected_sample_rate, require_game_layers)
+    except (OSError, ValueError):
+        return False, "audio_dir_missing_or_unsafe", None
+
+
+def _verify_wavs(root, directory, cred, expected_sample_rate, require_game_layers):
     master_rec = cred.get("master") or {}
     master_rel = str(master_rec.get("rel", "master.wav"))
     if master_rel != "master.wav":
         return False, "master_rel_invalid", None
     try:
-        actual_master = _inspect_wav_digest(root, master_rel)
+        actual_master = _inspect_wav_digest(root, master_rel, directory=directory)
     except FileNotFoundError:
         return False, "master_wav_missing", None
     except Exception:
@@ -207,7 +256,7 @@ def verify_render_credential_detailed(
         if srel != expected_rel:
             return False, f"stem_rel_invalid:{stem_name}", None
         try:
-            actual_s = _inspect_wav_digest(root, srel)
+            actual_s = _inspect_wav_digest(root, srel, directory=directory)
         except FileNotFoundError:
             return False, f"stem_missing:{stem_name}", None
         except Exception:
@@ -232,7 +281,7 @@ def verify_render_credential_detailed(
             if lrel != expected_lrel:
                 return False, f"game_layer_rel_invalid:{lname}", None
             try:
-                actual_l = _inspect_wav_digest(root, lrel)
+                actual_l = _inspect_wav_digest(root, lrel, directory=directory)
             except FileNotFoundError:
                 return False, f"game_layer_missing:{lname}", None
             except Exception:
@@ -269,239 +318,8 @@ def _slugify(title: str) -> str:
     return cleaned.strip("_")[:32] or "musewish_project"
 
 
-def _section_bar_jianpu_cells(sec: SectionSpec, key_root: str, scale_mode: str) -> list[dict[str, str]]:
-    """Splits a section into per-bar `{chord, jianpu, lyric}` cells for A4 Lead Sheet engraving."""
-    dsl = sec.pattern_dsl or notes_to_musepattern(sec.melody_notes, key_root=key_root, scale_mode=scale_mode, bars=sec.bars)
-    bar_strs = [b.strip() for b in dsl.split("|")]
-    while len(bar_strs) < sec.bars:
-        bar_strs.append("0 - - -")
+from .lead_sheet import render_lead_sheet_html, render_lead_sheet_svg
 
-    beats_per_bar = 4.0
-    cells: list[dict[str, str]] = []
-    for b in range(sec.bars):
-        chord_sym = sec.chords[b % len(sec.chords)]["symbol"] if sec.chords else key_root
-        toks_in_bar = [
-            t for t in sec.lyric_tokens if (b * beats_per_bar - 0.05) <= t.beat_start < ((b + 1) * beats_per_bar - 0.05)
-        ]
-        if toks_in_bar:
-            sep = " " if any(t.lang == "en" for t in toks_in_bar) else ""
-            lyric_str = sep.join(t.text for t in toks_in_bar)
-            phon_str = " ".join(t.phonetic for t in toks_in_bar if t.phonetic)
-        else:
-            lyric_str = "（器乐呼吸）" if sec.lyrics_lines else "—"
-            phon_str = ""
-        cells.append(
-            {
-                "bar_num": str(b + 1),
-                "chord": chord_sym,
-                "jianpu": bar_strs[b],
-                "lyric": lyric_str,
-                "phonetic": phon_str,
-            }
-        )
-    return cells
-
-
-def render_lead_sheet_html(
-    blueprint: WishBlueprint,
-    qa_report: QAReport | dict[str, Any] | None = None,
-) -> str:
-    """Generates a self-contained A4 printable numbered-Jianpu + Chord Lead Sheet HTML document."""
-    qa_dict = qa_report.to_dict() if isinstance(qa_report, QAReport) else (qa_report or {})
-    qa_score = qa_dict.get("overall_score", "—")
-    qa_badge = f"QA Gate PASS · {qa_score}" if qa_dict.get("passed", True) else f"QA Gate CHECK · {qa_score}"
-
-    sections_html: list[str] = []
-    bar_counter = 1
-    for sec in blueprint.sections:
-        cells = _section_bar_jianpu_cells(sec, blueprint.key_root, blueprint.scale_mode)
-        cell_boxes: list[str] = []
-        for c in cells:
-            phon_line = f'<div class="bar-phon">{html.escape(c["phonetic"])}</div>' if c["phonetic"] else ""
-            cell_boxes.append(
-                f'<div class="bar-cell">'
-                f'<div class="bar-top"><span class="chord-sym">{html.escape(c["chord"])}</span>'
-                f'<span class="bar-idx">#{bar_counter}</span></div>'
-                f'<div class="bar-jianpu">{html.escape(c["jianpu"])}</div>'
-                f'<div class="bar-lyric">{html.escape(c["lyric"])}</div>'
-                f"{phon_line}"
-                f"</div>"
-            )
-            bar_counter += 1
-
-        sections_html.append(
-            f'<section class="score-section">'
-            f'<div class="sec-header">'
-            f'<strong>[{html.escape(sec.kind)}] {html.escape(sec.label)}</strong>'
-            f'<span>{sec.bars} Bars · Energy {int(sec.energy * 100)}%</span>'
-            f"</div>"
-            f'<div class="bar-grid">{"".join(cell_boxes)}</div>'
-            f"</section>"
-        )
-
-    unique_chords: dict[str, list[int]] = {}
-    for sec in blueprint.sections:
-        for ch in sec.chords:
-            sym = str(ch.get("symbol", "C"))
-            if sym not in unique_chords:
-                unique_chords[sym] = list(ch.get("midi_voicing", []))
-
-    voicing_chips = "".join(
-        f'<span class="voicing-chip"><b>{html.escape(sym)}</b> MIDI {voicing}</span>'
-        for sym, voicing in unique_chords.items()
-    )
-
-    return f"""<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>{html.escape(blueprint.title)} — A4 简谱与和弦总谱 (MuseWish Lead Sheet)</title>
-<style>
-  @page {{ size: A4 portrait; margin: 14mm; }}
-  * {{ box-sizing: border-box; }}
-  body {{
-    margin: 0;
-    padding: 24px;
-    background: #f4f5f7;
-    color: #151821;
-    font-family: "Songti SC", "Noto Serif CJK SC", "SimSun", Georgia, serif;
-  }}
-  .sheet-page {{
-    max-width: 210mm;
-    margin: 0 auto;
-    background: #ffffff;
-    padding: 16mm;
-    border: 1px solid #d5d9e2;
-    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
-  }}
-  .sheet-header {{
-    border-bottom: 2px solid #151821;
-    padding-bottom: 12px;
-    margin-bottom: 18px;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    gap: 16px;
-  }}
-  h1 {{
-    margin: 0 0 6px 0;
-    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
-    font-size: 24px;
-    letter-spacing: 0.5px;
-  }}
-  .wish-sub {{ font-size: 12.5px; color: #4b5563; margin: 0; }}
-  .meta-specs {{
-    text-align: right;
-    font-family: "Consolas", "Courier New", monospace;
-    font-size: 12.5px;
-    line-height: 1.55;
-  }}
-  .qa-pill {{
-    display: inline-block;
-    border: 1px solid #151821;
-    padding: 1px 8px;
-    font-weight: 700;
-    font-size: 11px;
-    margin-top: 4px;
-  }}
-  .score-section {{ margin-bottom: 18px; break-inside: avoid; }}
-  .sec-header {{
-    display: flex;
-    justify-content: space-between;
-    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
-    font-size: 13px;
-    background: #eef1f6;
-    border-left: 4px solid #151821;
-    padding: 5px 10px;
-    margin-bottom: 8px;
-  }}
-  .bar-grid {{
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    border-top: 1.5px solid #151821;
-    border-left: 1.5px solid #151821;
-  }}
-  .bar-cell {{
-    border-right: 1.5px solid #151821;
-    border-bottom: 1.5px solid #151821;
-    padding: 7px 8px;
-    min-height: 76px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-  }}
-  .bar-top {{ display: flex; justify-content: space-between; align-items: baseline; }}
-  .chord-sym {{
-    font-family: "Arial", sans-serif;
-    font-weight: 700;
-    font-size: 13px;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }}
-  .bar-idx {{ font-size: 10px; color: #6b7280; font-family: monospace; }}
-  .bar-jianpu {{
-    font-family: "Consolas", "Courier New", monospace;
-    font-size: 14.5px;
-    font-weight: 700;
-    margin: 6px 0 4px 0;
-    letter-spacing: 0.4px;
-  }}
-  .bar-lyric {{ font-size: 12.5px; line-height: 1.35; font-weight: 600; }}
-  .bar-phon {{ font-size: 10px; color: #525866; font-family: monospace; margin-top: 2px; }}
-  .voicing-box {{
-    margin-top: 16px;
-    padding-top: 10px;
-    border-top: 1px dashed #9ca3af;
-    font-size: 11.5px;
-  }}
-  .voicing-chip {{
-    display: inline-block;
-    border: 1px solid #cbd5e1;
-    padding: 2px 7px;
-    margin: 3px 6px 3px 0;
-    font-family: monospace;
-  }}
-  .sheet-footer {{
-    margin-top: 14px;
-    font-size: 11px;
-    color: #4b5563;
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-  }}
-  @media print {{
-    body {{ background: #ffffff; padding: 0; }}
-    .sheet-page {{ border: none; box-shadow: none; padding: 0; max-width: none; }}
-  }}
-</style>
-</head>
-<body>
-  <main class="sheet-page">
-    <header class="sheet-header">
-      <div>
-        <h1>{html.escape(blueprint.title)}</h1>
-        <p class="wish-sub">许愿母题：{html.escape(blueprint.wish_text)}</p>
-      </div>
-      <div class="meta-specs">
-        <div>1 = <strong>{html.escape(blueprint.key_root)}</strong> ({html.escape(blueprint.scale_mode)}) · {html.escape(blueprint.time_sig)}</div>
-        <div>♩ = <strong>{blueprint.bpm} BPM</strong> · {blueprint.total_bars()} Bars ({blueprint.duration_seconds()}s)</div>
-        <div class="qa-pill">{html.escape(qa_badge)}</div>
-      </div>
-    </header>
-    {"".join(sections_html)}
-    <section class="voicing-box">
-      <div><strong>平滑声部连接指法参考 (Keyboard Voicings)</strong>：{voicing_chips}</div>
-      <div style="margin-top:6px;"><strong>Phase 2 声学引擎标签 (Prompt Tags)</strong>：<code>{html.escape(blueprint.prompt_tags_export)}</code></div>
-    </section>
-    <footer class="sheet-footer">
-      <span>Generated by MuseWish Studio (100% MIT Clean-Room White-Box Score)</span>
-      <span>Pack: {html.escape(blueprint.genre_pack_id)} · Lang: {html.escape(blueprint.language_mode)}</span>
-    </footer>
-  </main>
-</body>
-</html>
-"""
 
 
 def render_vinyl_lyric_card_html(
@@ -512,7 +330,7 @@ def render_vinyl_lyric_card_html(
     """Generates an Obsidian-Aurora rotating vinyl interactive lyric card (`lyric_card.html`)."""
     qa_dict = qa_report.to_dict() if isinstance(qa_report, QAReport) else (qa_report or {})
     sec_per_beat = 60.0 / max(48, blueprint.bpm)
-    beats_per_bar = int(blueprint.time_sig.split("/")[0]) if "/" in blueprint.time_sig else 4
+    beats_per_bar = blueprint.beats_per_bar()
 
     timed_lines: list[dict[str, Any]] = []
     beat_cursor = 0.0
@@ -548,6 +366,8 @@ def render_vinyl_lyric_card_html(
     )
 
     qa_score_txt = f"{qa_dict.get('overall_score', 100.0)} pts"
+    colors = blueprint.provenance.get("character_profile",{}).get("colors",[])
+    palette = [s for s in colors if re.fullmatch("#[a-fA-F0-9]{6}",s)] + ["#38bdf8","#a855f7"]
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -559,8 +379,8 @@ def render_vinyl_lyric_card_html(
   :root {{
     --bg-deep: #090b12;
     --panel: rgba(18, 23, 38, 0.86);
-    --aurora-1: #38bdf8;
-    --aurora-2: #a855f7;
+    --aurora-1: {palette[0]};
+    --aurora-2: {palette[1]};
     --aurora-3: #2dd4bf;
     --text-main: #f1f5f9;
     --text-dim: #94a3b8;
@@ -834,12 +654,13 @@ def export_project_bundle(
             paths.enter_context(directory_session(out_dir, create=True))
         stage_master = stage_dir / "master.wav"
 
+        report(.03, "核验发行音源")
         # 1. Verify source_audio_dir credential before reusing; copy ONLY verified manifest files one-by-one!
         if source_audio_dir is not None:
             with ExitStack() as source_scope:
                 src_root = Path(os.path.abspath(source_audio_dir))
                 try:
-                    source_scope.enter_context(directory_session(src_root))
+                    source_handle = source_scope.enter_context(directory_session(src_root))
                 except (OSError, ValueError):
                     reuse_reason = "audio_dir_missing_or_unsafe"
                 else:
@@ -853,40 +674,24 @@ def export_project_bundle(
                     )
                     reuse_reason = reason
                     if ok and verified_cred is not None:
-                        safe_copy_file_verified(
-                            src_root,
-                            "master.wav",
-                            stage_dir,
-                            "master.wav",
-                            expected_sha256=str(verified_cred["master"]["sha256"]),
-                        )
-                        safe_mkdir_within(stage_dir, "stems")
-                        for stem_name in REQUIRED_STEM_NAMES:
-                            srec = (verified_cred.get("stems") or {}).get(stem_name)
-                            if not isinstance(srec, dict):
-                                raise ValueError(f"Verified credential missing required stem '{stem_name}'.")
-                            srel = f"stems/{stem_name}.wav"
-                            safe_copy_file_verified(
-                                src_root,
-                                srel,
-                                stage_dir,
-                                srel,
-                                expected_sha256=str(srec["sha256"]),
-                            )
+                        target_handle = source_scope.enter_context(directory_session(stage_dir))
+
+                        def transfer(rel, record):
+                            report(.045, f"复用分轨 {rel}")
+                            if not record:
+                                raise ValueError(f"Missing required file '{rel}' in verified credential.")
+                            with open_session_file(source_handle, rel) as fh:
+                                data = fh.read()
+                            if hashlib.sha256(data).hexdigest() != record["sha256"]:
+                                raise ValueError(f"SHA-256 mismatch while copying '{rel}'.")
+                            write_session_file(target_handle, rel, lambda fh: fh.write(data))
+
+                        transfer("master.wav", verified_cred["master"])
+                        for stem in expected_stem_names_for_blueprint(blueprint):
+                            transfer(f"stems/{stem}.wav", verified_cred["stems"].get(stem))
                         if blueprint.game_loop_mode:
-                            safe_mkdir_within(stage_dir, "game_layers")
-                            for lname in REQUIRED_GAME_LAYER_NAMES:
-                                lrec = (verified_cred.get("game_layers") or {}).get(lname)
-                                if not isinstance(lrec, dict):
-                                    raise ValueError(f"Verified credential missing required game layer '{lname}'.")
-                                lrel = f"game_layers/{lname}.wav"
-                                safe_copy_file_verified(
-                                    src_root,
-                                    lrel,
-                                    stage_dir,
-                                    lrel,
-                                    expected_sha256=str(lrec["sha256"]),
-                                )
+                            for layer in REQUIRED_GAME_LAYER_NAMES:
+                                transfer(f"game_layers/{layer}.wav", verified_cred["game_layers"].get(layer))
                         actual_engine = str(verified_cred.get("engine_mode") or engine_mode)
                         reused_audio = True
 
@@ -901,6 +706,7 @@ def export_project_bundle(
             )
             actual_engine = str(render_res.get("engine", "symbolic_whitebox"))
 
+        report(.84, "校验发行分轨")
         export_credential = build_render_credential(
             blueprint=blueprint,
             audio_dir=stage_dir,
@@ -910,6 +716,7 @@ def export_project_bundle(
             scope="export",
             generation_id=generation_id,
             active_variant=active_variant,
+            provenance=verified_cred if reused_audio else render_res,
         )
         actual_sr = int(export_credential["sample_rate"])
 
@@ -925,9 +732,10 @@ def export_project_bundle(
         if not stage_ok:
             raise RuntimeError(f"Staged export audio failed integrity verification: {stage_reason}")
 
+        report(.86, "复核音频和三语咬合")
         # 2. Run 4-Gate deterministic QA audit against the freshly staged master.wav
         try:
-            qa_report = run_audio_qa_gate(blueprint=blueprint, audio_or_wav_path=stage_master, sample_rate=actual_sr)
+            qa_report = run_audio_qa_gate(blueprint=blueprint, audio_or_wav_path=stage_master, sample_rate=actual_sr, engine_mode=actual_engine)
         except Exception as exc:
             raise QAEvaluationError(f"4-Gate QA evaluation raised an exception: {exc}") from exc
 
@@ -938,6 +746,24 @@ def export_project_bundle(
         )
 
         # 3. Export SMF Format 1 multi-track MIDI via verified atomic write
+        report(.89, "生成 MIDI、MusicXML 与逐词字幕")
+        safe_write_text_atomic(stage_dir, "score.musicxml", musicxml(blueprint))
+        safe_write_text_atomic(stage_dir, "lyrics.lrc", lyrics_lrc(blueprint))
+        from .storyboard_grid import storyboard
+        grid_cred = verified_cred if reused_audio else render_res
+        grid_root = src_root if reused_audio else stage_dir
+        owner = grid_cred.get("dry_generation")
+        if owner:
+            if not re.fullmatch(r"gen_\d{8}_\d{6}_[0-9a-f]{8}", owner):
+                raise ValueError("Invalid dry generation")
+            grid_root = grid_root.parent / owner
+        grid = storyboard(blueprint, grid_root, grid_cred)
+        if not grid_cred.get("dry_digest"):
+            from .storyboard_grid import impacts
+            from ..safe_fs import safe_read_bytes
+            grid["impact_peaks_ms"] = sorted({p for n in ("drums","bass")
+                for p in impacts(safe_read_bytes(stage_dir, f"stems/{n}.wav", max_bytes=256<<20))})
+        safe_write_text_atomic(stage_dir,"beat_grid_storyboard.json",json.dumps(grid,ensure_ascii=False))
         midi_bytes = build_blueprint_midi_bytes(blueprint)
         safe_write_via_callback_atomic(stage_dir, "song.mid", lambda fh: fh.write(midi_bytes))
 
@@ -959,7 +785,7 @@ def export_project_bundle(
             f"Title: {blueprint.title}\nPrompt Tags: {blueprint.prompt_tags_export}\n\n{lyrics_dump}\n",
         )
 
-        # 5. Export A4 Lead Sheet HTML & Rotating Vinyl Lyric Card HTML
+        safe_write_text_atomic(stage_dir, "lead_sheet.svg", render_lead_sheet_svg(blueprint))
         safe_write_text_atomic(
             stage_dir,
             "lead_sheet.html",
@@ -1015,13 +841,13 @@ def export_project_bundle(
         # 7. Build explicit verified allowlist of members (ZERO blind directory rglob!)
         allowed_rels: list[str] = [
             "blueprint.json",
-            "lead_sheet.html",
+            "lead_sheet.html", "lead_sheet.svg",
             "lyric_card.html",
             "master.wav",
             "prompt_tags.txt",
             "qa_report.json",
             "render_manifest.json",
-            "song.mid",
+            "song.mid", "score.musicxml", "lyrics.lrc", "beat_grid_storyboard.json",
         ]
         for stem_name in sorted((export_credential.get("stems") or {}).keys()):
             allowed_rels.append(f"stems/{stem_name}.wav")
@@ -1030,17 +856,59 @@ def export_project_bundle(
 
         manifest_files: list[dict[str, Any]] = []
         verified_member_bytes: list[tuple[str, bytes]] = []
-        for rel in sorted(allowed_rels):
-            data = safe_read_bytes(stage_dir, rel)
-            sha_full = hashlib.sha256(data).hexdigest()
-            manifest_files.append({"path": rel, "bytes": len(data), "sha256_16": sha_full[:16]})
-            verified_member_bytes.append((rel, data))
+        digests = {}
+        with directory_session(stage_dir) as stage_handle:
+            for i, rel in enumerate(sorted(allowed_rels)):
+                report(.90 + .03*i/len(allowed_rels), f"核验 {rel}")
+                with open_session_file(stage_handle, rel) as fh:
+                    data = fh.read()
+                sha_full = hashlib.sha256(data).hexdigest()
+                digests[rel] = sha_full
+                manifest_files.append({"path": rel, "bytes": len(data), "sha256_16": sha_full[:16]})
+                verified_member_bytes.append((rel, data))
+
+        # Detached content digest. The subject excludes the certificate itself.
+        report(.93, "生成商用溯源清单")
+        certificate = {
+            "schema": "MuseWish/1",
+            "title": blueprint.title,
+            "core_license": "MIT",
+            "pack_id": blueprint.genre_pack_id,
+            "variant": active_variant,
+            "engine": actual_engine,
+            "requested_engine": engine_mode,
+            "sample_rate": actual_sr,
+            "blueprint_hash": bp_hash,
+            "style_dna_id": blueprint.style_dna_id,
+            "originality_status": orig_status,
+            "release_qualified": release_qualified,
+            "qa_passed": qa_report.passed,
+            "acoustic_sample_packs":export_credential["acoustic_sample_packs"],
+            "neural_model_checkpoints":export_credential["neural_model_checkpoints"],
+            "files_sha256": digests,
+            "scope": "File integrity and render provenance only. Input and voice rights require separate authorization.",
+        }
+        canonical = json.dumps(certificate, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        certificate["signature_sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        cert_name = "COMMERCIAL_PROVENANCE.json"
+        cert_text = json.dumps(certificate, ensure_ascii=False, indent=2)
+        safe_write_text_atomic(stage_dir, cert_name, cert_text)
+        cert_data = cert_text.encode("utf-8")
+        verified_member_bytes.append((cert_name, cert_data))
+        manifest_files.append({"path": cert_name, "bytes": len(cert_data),
+                               "sha256_16": hashlib.sha256(cert_data).hexdigest()[:16]})
 
         if create_zip and zip_filename:
             def _write_zip(fh: Any) -> None:
-                with zipfile.ZipFile(fh, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
-                    for rel, data in verified_member_bytes:
-                        zf.writestr(rel, data)
+                with zipfile.ZipFile(fh, mode="w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as zf:
+                    for i, (rel, data) in enumerate(verified_member_bytes):
+                        report(.94 + .04*i/len(verified_member_bytes), f"打包 {rel}")
+                        # PCM is already quantized. Store it directly and compress the score and text.
+                        entry = zipfile.ZipInfo(rel) if rel.lower().endswith(".wav") else rel
+                        with zf.open(entry, "w") as member:
+                            for offset in range(0, len(data), 1024*1024):
+                                report(.94 + .04*i/len(verified_member_bytes), f"打包 {rel}")
+                                member.write(memoryview(data)[offset:offset+1024*1024])
 
             safe_write_via_callback_atomic(stage_dir, zip_filename, _write_zip)
 
@@ -1064,7 +932,11 @@ def export_project_bundle(
         "generation_id": str(generation_id or ""),
         "master_wav": str(out_dir / "master.wav"),
         "midi_path": str(out_dir / "song.mid"),
+        "musicxml_path": str(out_dir / "score.musicxml"),
+        "lrc_path": str(out_dir / "lyrics.lrc"),
+        "provenance_json": str(out_dir / "COMMERCIAL_PROVENANCE.json"),
         "lead_sheet_html": str(out_dir / "lead_sheet.html"),
+        "lead_sheet_svg": str(out_dir / "lead_sheet.svg"),
         "lyric_card_html": str(out_dir / "lyric_card.html"),
         "blueprint_json": str(out_dir / "blueprint.json"),
         "prompt_tags_txt": str(out_dir / "prompt_tags.txt"),

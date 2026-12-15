@@ -1,0 +1,252 @@
+"""Local performance, character and publication routes."""
+import asyncio
+import base64
+import re
+import shutil
+import uuid
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response, StreamingResponse
+from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
+
+from studio_core import character
+from studio_core.audio import live_recorder as live, pitch_tuner
+from studio_core.export.album_mastering import build_album
+from studio_core.export.storyboard_grid import storyboard
+from studio_core.models import compute_blueprint_hash
+from studio_core.safe_fs import (safe_read_bytes, safe_write_bytes_atomic, safe_open_read_binary,
+                                 sha256_bytes, safe_write_via_callback_atomic)
+
+
+class Tune(BaseModel):
+    revision:int
+    section:str=""
+    strength:float=Field(1,ge=0,le=1)
+    blob:int|None=None
+    target:int|None=None
+
+
+class Voice(BaseModel):
+    revision:int
+    voice_id:str=Field(pattern=r"^voice_[a-f0-9]{32}$")
+    remote:bool=False
+
+
+class Album(BaseModel):
+    title:str=Field(min_length=1,max_length=100)
+    producer:str=Field(max_length=100)
+    ids:list[str]=Field(min_length=2,max_length=12)
+    target:float=Field(-14,ge=-24,le=-9)
+    natural:bool=False
+    gap:float=Field(2,ge=.5,le=4)
+    crossfade:float|None=Field(None,ge=0,le=6)
+
+
+class Video(BaseModel):
+    revision:int
+    template:Literal["vinyl","portrait","art"]
+    uhd:bool=False
+    readings:bool=True
+
+
+def register(app,store,router,snapshot,render,view,sem,local,temp):
+    api=APIRouter(prefix="/api",dependencies=[Depends(local)])
+    path="/projects/{pid}"
+
+    slots=asyncio.Semaphore(2)
+
+    def stage(raw,limit):
+        with temp("mw_import_") as folder:
+            safe_write_bytes_atomic(folder,"input.bin",raw)
+            return safe_read_bytes(folder,"input.bin",max_bytes=limit)
+
+    async def upload(request,limit):
+        async with slots:
+            raw=bytearray()
+            async for chunk in request.stream():
+                if len(raw)+len(chunk)>limit:
+                    raise HTTPException(413,"素材超过大小上限")
+                raw.extend(chunk)
+            return await run_in_threadpool(stage,raw,limit)
+
+    def source(pid,revision=None,dry=True):
+        p=snapshot(pid,revision)
+        c=p.render_manifests.get("audio") or {}
+        gen=c.get("generation_id","")
+        if (not re.fullmatch(r"gen_\d{8}_\d{6}_[0-9a-f]{8}",gen) or
+            c.get("generation_dir")!="audio/"+gen or dry and not c.get("dry_digest") or
+            c.get("active_variant")!=p.active_variant or c.get("blueprint_hash")!=compute_blueprint_hash(p.blueprint)):
+            raise HTTPException(409,"请先按当前编曲渲染母带与分轨")
+        return p,c,store.projects_dir/p.project_id/"audio"/gen
+
+    def master(root,c):
+        raw=safe_read_bytes(root,"master.wav",max_bytes=256<<20)
+        if sha256_bytes(raw)!=c["master"]["sha256"]:
+            raise ValueError("母带校验失败")
+        return raw
+
+    def edit(pid,revision,track,operation):
+        with sem:
+            p,c,root=source(pid,revision)
+            try:
+                x,meta=live.read_dry(root,c,track)
+                sr=c["sample_rate"]
+                info=operation(p.blueprint,x,sr,root,c,meta)
+                token=live.pending.set(dict(info,track=track))
+                try:
+                    _,qa,_=render(store,router,p,c["engine_mode"],sr,c.get("prefer_edge_tts",False),
+                                  False,True,remix_revision=revision)
+                finally:
+                    live.pending.reset(token)
+                return dict(view(pid),qa_report=qa,offset_ms=info.get("offset"))
+            except (ValueError,OSError,RuntimeError) as exc:
+                raise HTTPException(400,str(exc)) from exc
+
+    @api.post(path+"/takes")
+    async def takes(pid:str,request:Request,revision:int,track:str="vocal",section:str="",take:int=0,
+                    offset:int=0,auto:bool=False,gate:float=-60):
+        raw=None if take else await upload(request,live.MAX_AUDIO)
+        def operation(bp,x,sr,root,c,meta):
+            a,b=live.window(bp,section,sr,len(x))
+            key=track+":"+section
+            # Keep the original boundary samples so selecting the same take
+            # repeatedly never sums a previous crossfade into the next one.
+            edges=None
+            if section:
+                n=min(round(.018*sr),(b-a)//2)
+                import numpy as np
+                edges=meta.get("punch_edges",{}).get(key)
+                if edges:
+                    saved=np.frombuffer(base64.b64decode(edges,validate=True),dtype="<f4").reshape(2,n,2)
+                    x[a:a+n],x[b-n:b]=saved
+                else:
+                    edges=base64.b64encode(np.stack([x[a:a+n],x[b-n:b]]).astype("<f4").tobytes()).decode("ascii")
+            if take:
+                y,_=live.read_dry(root,c,track,key,take)
+                actual=0
+            else:
+                y,actual=live.align(live.decode(raw,sr),x[a:b],sr,offset,auto,gate)
+            if len(y)!=b-a:
+                raise ValueError("录音时长与段落不符")
+            return dict(samples=live.punch(x,y,a,sr) if section else y,key=key,edges=edges,
+                        clip=None if take else live.wav(y,sr),offset=actual)
+        return await run_in_threadpool(edit,pid,revision,track,operation)
+
+    @api.get(path+"/vocal-pitch")
+    def pitch(pid:str,section:str=""):
+        with sem:
+            p,c,root=source(pid)
+            try:
+                x,_=live.read_dry(root,c,"vocal")
+                return dict(revision=p.revision,blobs=pitch_tuner.analyze(x,c["sample_rate"],p.blueprint,section))
+            except (OSError,ValueError) as exc:
+                raise HTTPException(400,str(exc)) from exc
+
+    @api.post(path+"/vocal-tune")
+    def tune(pid:str,q:Tune):
+        return edit(pid,q.revision,"vocal",lambda bp,x,sr,*_:
+                    dict(samples=pitch_tuner.tune(x,sr,bp,q.strength,q.section,q.blob,q.target)))
+
+    @api.post(path+"/convert-recording")
+    def convert(pid:str,q:Voice):
+        def operation(bp,x,sr,root,c,meta):
+            if not c.get("live_vocal"):
+                raise ValueError("请先实录或修音")
+            with temp("mw_convert_") as folder:
+                y,records=router.convert_recording(bp,x,sr,q.voice_id,q.remote,folder)
+            return dict(samples=y,checkpoints=records,remote=q.remote,voice_id=q.voice_id)
+        return edit(pid,q.revision,"vocal",operation)
+
+    @api.post("/wish/import-character-dna")
+    async def dna(request:Request):
+        try:
+            return {"characters":character.profiles(await upload(request,256<<10))}
+        except (ValueError,RecursionError) as exc:
+            raise HTTPException(400,"角色设定格式无效") from exc
+
+    @api.get("/wish/locked-reference/{filename}")
+    def reference(filename:str):
+        if not re.fullmatch(r"[\w ()-]{1,125}\.(png|jpe?g)",filename,re.I):
+            raise HTTPException(400,"无效的原画文件名")
+        try:
+            raw=safe_read_bytes(store.projects_dir,"_character_refs/"+filename,max_bytes=character.MAX_IMAGE)
+            if raw.startswith(b"\xff\xd8\xff") and raw.endswith(b"\xff\xd9"):
+                return Response(raw,media_type="image/jpeg",headers={"X-Content-Type-Options":"nosniff"})
+            return Response(character.checked_png(raw),media_type="image/png")
+        except (OSError,ValueError):
+            raise HTTPException(404,"请手动选择授权原画") from None
+
+    @api.post(path+"/cover")
+    async def cover(pid:str,request:Request):
+        p=snapshot(pid,None)
+        try:
+            raw=character.checked_png(await upload(request,character.MAX_IMAGE))
+            safe_write_bytes_atomic(store.projects_dir,p.project_id+"/cover_art.png",raw)
+            return {"sha256":sha256_bytes(raw)}
+        except (ValueError,OSError) as exc:
+            raise HTTPException(400,"无效的封面") from exc
+
+    @api.get(path+"/mv")
+    def preview(pid:str):
+        p,c,root=source(pid,dry=False)
+        return dict(grid=storyboard(p.blueprint),ffmpeg=bool(shutil.which("ffmpeg")),
+                    cover=(root.parent.parent/"cover_art.png").is_file())
+
+    @api.post(path+"/jobs/mv",status_code=202)
+    def video(pid:str,q:Video):
+        from studio_core.export.mv_renderer import encode
+        p,c,root=source(pid,q.revision,False)
+        if not shutil.which("ffmpeg"):
+            raise HTTPException(409,"本机 PATH 未检测到 FFmpeg")
+        def run():
+            filename="mv_"+uuid.uuid4().hex+".mp4"
+            with sem,temp("mw_video_") as folder:
+                raw=master(root,c)
+                cover=None
+                if q.template!="vinyl":
+                    try:
+                        cover=character.checked_png(safe_read_bytes(store.projects_dir,pid+"/cover_art.png",
+                                                                    max_bytes=character.MAX_IMAGE))
+                    except FileNotFoundError:
+                        if q.template=="art":
+                            raise ValueError("请先上传插画")
+                def writer(f):
+                    encode(folder,raw,storyboard(p.blueprint),q.template,q.uhd,q.readings,cover,f)
+                safe_write_via_callback_atomic(store.projects_dir,pid+"/"+filename,writer)
+            return dict(url=f"/api/projects/{pid}/files/{filename}")
+        return app.state.jobs.submit(pid,run)
+
+    @api.post(path+"/jobs/album",status_code=202)
+    def album(pid:str,q:Album):
+        if len(set(q.ids))!=len(q.ids):
+            raise HTTPException(400,"请勿重复添加同一工程")
+        sources=[]
+        for identity in q.ids:
+            p,c,root=source(identity,dry=False)
+            if not p.qa_report.get("passed") or p.qa_report.get("blueprint_hash")!=c.get("blueprint_hash"):
+                raise HTTPException(409,"请先完成曲目质检 · "+p.blueprint.title)
+            if p.blueprint.provenance.get("originality_guard",{}).get("status") in ("collision","review_required"):
+                raise HTTPException(409,"存在待复核曲目")
+            sections=p.blueprint.sections
+            energy=sum(s.energy*s.bars for s in sections)/max(1,p.blueprint.total_bars())
+            sources.append(dict(id=p.project_id,title=p.blueprint.title,credential=c,energy=energy,
+                                load=lambda r=root,m=c:master(r,m)))
+        def run():
+            with sem:
+                name=build_album(store.projects_dir,sources,q.title,q.producer,q.target,q.natural,q.gap,q.crossfade)
+            return dict(url="/api/albums/"+name+"/album.zip",directory=name)
+        return app.state.jobs.submit(pid,run)
+
+    @api.get("/albums/{name}/album.zip")
+    def download(name:str):
+        if not re.fullmatch(r"alb_\d{8}_\d{6}_[\w-]+_[0-9a-f]{10}",name):
+            raise HTTPException(400,"专辑标识无效")
+        def chunks():
+            with safe_open_read_binary(store.projects_dir,f"_albums/{name}/album.zip") as f:
+                while block:=f.read(1<<20):
+                    yield block
+        return StreamingResponse(chunks(),media_type="application/zip",
+                                 headers={"Content-Disposition":"attachment; filename=album.zip"})
+    app.include_router(api)

@@ -6,7 +6,7 @@ Writes industry-standard Standard MIDI File (Format 1, `480` PPQ) directly from 
 - Track 2: Smooth Voice-Led Chords (Channel 1)
 - Track 3: Groove Bassline (Channel 2)
 - Track 4: Arpeggio & Shimmer Layer (Channel 3)
-- Track 5: General MIDI Drum Kit (Channel 9 — Kick 36, Snare 38, Clap 39, Closed Hat 42, Open Hat 46)
+- Track 5: General MIDI Drum Kit (Channel 9 — Kick 36, Rim 37, Snare 38, Clap 39, Closed Hat 42, Tom 45, Open Hat 46, Crash 49)
 """
 
 from __future__ import annotations
@@ -14,50 +14,12 @@ from __future__ import annotations
 import struct
 from pathlib import Path
 
-from ..models import WishBlueprint
+from ..instrument_catalog import DRUM_KIT_IDS, GM_DRUM_NOTE_MAP, GM_PROGRAM_BY_INSTRUMENT
+from ..models import MAX_DYNAMIC_TRACKS, TrackMixSpec, WishBlueprint, infer_track_role
 from ..safe_fs import assert_safe_root_dir, safe_write_bytes_atomic
+from ..wish_composer import transpose_note_name
 
 TICKS_PER_BEAT = 480
-
-GM_PROGRAM_BY_INSTRUMENT: dict[str, int] = {
-    # Chords
-    "rhodes_ep": 4,              # Electric Piano 1
-    "electric_piano": 4,
-    "warm_piano": 0,             # Acoustic Grand Piano
-    "bright_piano_guitar": 1,    # Bright Acoustic Piano
-    "acoustic_guitar_pad": 25,   # Acoustic Guitar (steel)
-    "silk_strings": 48,          # String Ensemble 1
-    "analog_saw_pad": 89,        # Pad 2 (warm)
-    # Bass
-    "funky_bass": 36,            # Slap Bass 1
-    "driving_pick_bass": 34,     # Electric Bass (pick)
-    "warm_upright_bass": 32,     # Acoustic Bass
-    "deep_cello_pulse": 42,      # Cello
-    "rolling_synth_bass": 38,    # Synth Bass 1
-    "smooth_sub_bass": 39,       # Synth Bass 2
-    # Arp
-    "brass_bell_arp": 14,        # Tubular Bells / Synth Bell
-    "celesta_harp_arp": 8,       # Celesta
-    "sparkle_bell_arp": 11,      # Vibraphone
-    "cyber_pulse_arp": 81,       # Lead 2 (sawtooth)
-    "fingerstyle_pluck": 24,     # Acoustic Guitar (nylon)
-    "silk_pluck": 107,           # Koto / Plucked Zither
-    # Vocal / Lead
-    "airy_pop": 53,              # Voice Oohs
-    "ethereal_choir": 52,        # Choir Aahs
-    "dreamy_synthpop": 85,       # Lead 6 (voice)
-    "intimate_folk": 73,         # Flute
-    "clear_energetic": 80,       # Lead 1 (square)
-    "warm_rnb": 54,              # Synth Voice
-}
-
-GM_DRUM_NOTE_MAP: dict[str, int] = {
-    "kick": 36,
-    "snare": 38,
-    "clap": 39,
-    "chh": 42,
-    "ohh": 46,
-}
 
 VLQ_MAX_VALUE = 0x0FFFFFFF
 
@@ -170,20 +132,15 @@ def build_blueprint_midi_bytes(
     tpb = max(96, int(ticks_per_beat))
     bpm = max(40, min(240, int(blueprint.bpm)))
     us_per_beat = int(round(60_000_000 / bpm))
-    beats_per_bar = int(blueprint.time_sig.split("/")[0]) if "/" in blueprint.time_sig else 4
-    denom = int(blueprint.time_sig.split("/")[1]) if "/" in blueprint.time_sig else 4
-    dd_pow = max(1, int(round(denom ** 0.5))) if denom in (2, 4, 8) else 2
-    if denom == 2:
-        dd_pow = 1
-    elif denom == 4:
-        dd_pow = 2
-    elif denom == 8:
-        dd_pow = 3
+    beats_per_bar = blueprint.beats_per_bar()
+    numerator, denom = map(int, blueprint.time_sig.split("/"))
+    dd_pow = denom.bit_length() - 1
+    click_clocks = 36 if blueprint.time_sig == "6/8" else 24
 
     # Track 0: Conductor (Title, TimeSig, Tempo, KeySig, Section Markers)
     conductor_events: list[tuple[int, int, bytes]] = [
         (0, 1, _meta_event(0x03, blueprint.title.encode("utf-8"))),
-        (0, 1, _meta_event(0x58, bytes([beats_per_bar & 0xFF, dd_pow & 0xFF, 24, 8]))),
+        (0, 1, _meta_event(0x58, bytes([numerator, dd_pow, click_clocks, 8]))),
         (0, 1, _meta_event(0x51, bytes([(us_per_beat >> 16) & 0xFF, (us_per_beat >> 8) & 0xFF, us_per_beat & 0xFF]))),
     ]
     sf_sharps, is_minor = compute_key_signature_sf(blueprint.key_root, blueprint.scale_mode)
@@ -214,6 +171,29 @@ def build_blueprint_midi_bytes(
         (0, 1, _meta_event(0x03, b"GM Drums")),
     ]
 
+    # Extra dynamic tracks (Tracks 6..N, mapped across channels 4..8, 10..15 or Ch 9 for auxiliary percussion)
+    canonical_set = {"vocal", "chords", "bass", "drums", "arp"}
+    extra_tracks: list[tuple[TrackMixSpec, int, list[tuple[int, int, bytes]]]] = []
+    avail_channels = [4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15]
+    mel_ch_idx = 0
+    for tr in (blueprint.tracks_mix or [])[:MAX_DYNAMIC_TRACKS]:
+        if tr.name in canonical_set:
+            continue
+        role = infer_track_role(tr.name, tr.role)
+        is_perc = (tr.instrument in DRUM_KIT_IDS) or (role in ("drums", "perc"))
+        if is_perc:
+            ch = 9
+            ev_list = [(0, 1, _meta_event(0x03, (tr.label or tr.name).encode("utf-8")))]
+        else:
+            ch = avail_channels[mel_ch_idx % len(avail_channels)]
+            mel_ch_idx += 1
+            prog = GM_PROGRAM_BY_INSTRUMENT.get(tr.instrument, 48 if role == "pad" else 0)
+            ev_list = [
+                (0, 1, _meta_event(0x03, (tr.label or tr.name).encode("utf-8"))),
+                (0, 1, bytes([0xC0 | ch, prog & 0x7F])),
+            ]
+        extra_tracks.append((tr, ch, ev_list))
+
     def _add_note(target: list[tuple[int, int, bytes]], ch: int, beat_start: float, dur_beats: float, pitch: int, vel: int) -> None:
         t0 = max(0, int(round(beat_start * tpb)))
         t1 = max(t0 + 12, int(round((beat_start + max(0.05, dur_beats)) * tpb)))
@@ -223,9 +203,17 @@ def build_blueprint_midi_bytes(
         target.append((t1, 0, bytes([0x80 | (ch & 0x0F), p, 0])))
 
     sec_beat_offset = 0.0
+    prev_key_offset = 0
     for sec in blueprint.sections:
         sec_tick = int(round(sec_beat_offset * tpb))
         conductor_events.append((sec_tick, 1, _meta_event(0x06, f"{sec.kind}: {sec.label}".encode("utf-8"))))
+
+        sec_key_off = int(getattr(sec, "key_offset_semitones", 0))
+        if sec_key_off != prev_key_offset:
+            eff_root = transpose_note_name(blueprint.key_root, sec_key_off)
+            mod_sf, mod_mi = compute_key_signature_sf(eff_root, blueprint.scale_mode)
+            conductor_events.append((sec_tick, 1, _meta_event(0x59, struct.pack(">bb", mod_sf, mod_mi))))
+            prev_key_offset = sec_key_off
 
         # Lead notes & synced Lyric tokens
         for mn in sec.melody_notes:
@@ -244,7 +232,7 @@ def build_blueprint_midi_bytes(
         # Chords
         for ch_obj in sec.chords:
             c_beat = sec_beat_offset + float(ch_obj.get("beat", 0.0))
-            c_dur = float(ch_obj.get("duration", 4.0)) * 0.96
+            c_dur = float(ch_obj.get("duration", beats_per_bar)) * 0.96
             c_vel = int(72 + sec.energy * 22)
             for vp in ch_obj.get("midi_voicing", [60, 64, 67, 71]):
                 _add_note(chord_events, ch=1, beat_start=c_beat, dur_beats=c_dur, pitch=int(vp), vel=c_vel)
@@ -271,17 +259,40 @@ def build_blueprint_midi_bytes(
                 vel=int(an.get("velocity", 68)),
             )
 
-        # Drums (Channel 9)
+        # Drums (Channel 9) + Final-Bar Section Drum Fill
         drum_vel_base = int(82 + sec.energy * 26)
         for bar_i in range(sec.bars):
-            for step_i in range(16):
+            use_fill = (
+                bar_i == sec.bars - 1
+                and getattr(sec, "has_drum_fill", True)
+                and bool(getattr(sec, "drum_fill_grid", None))
+            )
+            active_grid = sec.drum_fill_grid if use_fill else sec.drum_grid
+            for step_i in range(beats_per_bar * 4):
                 swing_shift = (swing_ratio * 0.25) if (step_i % 2 == 1) else 0.0
                 abs_beat = sec_beat_offset + bar_i * beats_per_bar + step_i * 0.25 + swing_shift
                 for lane, gm_note in GM_DRUM_NOTE_MAP.items():
-                    pattern = sec.drum_grid.get(lane, [0] * 16)
-                    if pattern[step_i % len(pattern)]:
+                    pattern = active_grid.get(lane, ())
+                    if step_i < len(pattern) and pattern[step_i]:
                         lane_vel = drum_vel_base if lane in ("kick", "snare") else max(54, drum_vel_base - 18)
                         _add_note(drum_events, ch=9, beat_start=abs_beat, dur_beats=0.20, pitch=gm_note, vel=lane_vel)
+
+        # Auxiliary / Dynamic Tracks
+        sec_tnotes = getattr(sec, "track_notes", {}) or {}
+        for tr_spec, ch, ev_list in extra_tracks:
+            if tr_spec.active_sections and (sec.id not in tr_spec.active_sections and sec.kind not in tr_spec.active_sections):
+                continue
+            for tn in sec_tnotes.get(tr_spec.name, []):
+                lane = tn.get("lane")
+                pitch = GM_DRUM_NOTE_MAP.get(str(lane), int(tn.get("pitch", 60))) if ch == 9 else int(tn.get("pitch", 60))
+                _add_note(
+                    ev_list,
+                    ch=ch,
+                    beat_start=sec_beat_offset + float(tn.get("beat", 0.0)),
+                    dur_beats=float(tn.get("duration", 0.4)),
+                    pitch=pitch,
+                    vel=int(tn.get("velocity", 80)),
+                )
 
         sec_beat_offset += float(sec.bars * beats_per_bar)
 
@@ -292,6 +303,7 @@ def build_blueprint_midi_bytes(
         _pack_track_chunk(bass_events),
         _pack_track_chunk(arp_events),
         _pack_track_chunk(drum_events),
+        *[_pack_track_chunk(ev_list) for _, _, ev_list in extra_tracks],
     ]
     header = b"MThd" + struct.pack(">IHHH", 6, 1, len(track_chunks), tpb)
     return header + b"".join(track_chunks)

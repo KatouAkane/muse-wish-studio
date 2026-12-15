@@ -12,9 +12,11 @@ import hashlib
 import os
 import stat
 import time
+import threading
 import uuid
 from collections.abc import Callable
 from contextlib import contextmanager
+from functools import lru_cache
 from ctypes import wintypes
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -28,6 +30,81 @@ _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _STILL_ACTIVE = 259
 _ERROR_ACCESS_DENIED = 5
 _ERROR_INVALID_PARAMETER = 87
+
+
+def resolve_data_root(repo_root: str | Path | None = None) -> Path:
+    """Resolves runtime data root (`projects/`, `.venv-gpu`, `.phase2_models`, `.musewish-control`)."""
+    base = Path(os.path.abspath(str(repo_root or Path(__file__).resolve().parents[1])))
+    explicit = os.environ.get("MUSEWISH_DATA_ROOT", "").strip()
+    if explicit:
+        return Path(os.path.abspath(explicit))
+    for marker in ("projects", ".venv-gpu", ".phase2_models"):
+        if (base / marker).is_dir():
+            return base
+    if len(base.parents) >= 3:
+        sibling_music = base.parents[2] / "音乐"
+        if sibling_music.is_dir():
+            return sibling_music
+    return base
+
+
+@lru_cache(maxsize=1)
+def _windows_sha256():
+    """Windows SHA-256 pseudo-handle, enabled only after a full known-answer check."""
+    if os.name != "nt":
+        return None
+    try:
+        bcrypt = ctypes.WinDLL("bcrypt.dll", winmode=0x800)  # System32 only
+        compute = bcrypt.BCryptHash
+        compute.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.ULONG,
+                            ctypes.c_char_p, wintypes.ULONG, ctypes.c_void_p, wintypes.ULONG]
+        compute.restype = wintypes.LONG
+        output = ctypes.create_string_buffer(32)
+        # BCRYPT_SHA256_ALG_HANDLE is an immutable pseudo-handle on Windows 10+.
+        if compute(0x41, None, 0, b"abc", 3, output, 32) == 0 and output.raw == hashlib.sha256(b"abc").digest():
+            return compute
+    except (AttributeError, OSError):
+        pass
+    return None
+
+
+_scratch=threading.local()
+
+
+def read_for_digest(stream: BinaryIO, *, limit: int | None = None):
+    """Borrow a thread-private buffer until the next read on this thread.
+
+    Large files stay transient. Read through EOF and check both truncation
+    and growth. Never expose these mutable bytes to a cache or another task.
+    """
+    size=os.fstat(stream.fileno()).st_size
+    if limit is not None and size>limit:
+        raise ValueError("Audio file exceeds digest budget")
+    if not (65536 <= size <= 20<<20):
+        data=stream.read(size+1)
+        if len(data)!=size:
+            raise ValueError("Audio file length changed")
+        return data
+    field="short" if size<=10<<20 else "long"
+    buf=getattr(_scratch,field,None)
+    if buf is None or len(buf)!=size:
+        buf=bytearray(size)
+        setattr(_scratch,field,buf)
+    if stream.readinto(buf)!=size or stream.read(1):
+        raise ValueError("Audio file length changed")
+    return buf
+
+
+def sha256_bytes(data: bytes | bytearray) -> str:
+    """Digest every byte, including embedded NULs, with a portable fallback."""
+    if isinstance(data, (bytes, bytearray)) and (1 << 16) <= len(data) <= 0xffffffff:
+        compute = _windows_sha256()
+        if compute:
+            output = ctypes.create_string_buffer(32)
+            source = data if isinstance(data,bytes) else (ctypes.c_char * len(data)).from_buffer(data)
+            if compute(0x41, None, 0, source, len(data), output, 32) == 0:
+                return output.raw.hex()
+    return hashlib.sha256(data).hexdigest()
 
 
 if os.name == "nt":
@@ -538,6 +615,17 @@ def replace_session_entry(root, source_rel: str | Path, target_rel: str | Path, 
 
 def _verify_tree(root) -> None:
     for name in root.names():
+        if os.name == "nt":
+            # Open and validate every entry once. The handle pins the same
+            # identity during descent, including the reparse-point check.
+            handle = root.open_leaf(name, access=_win.LIST_DIRECTORY | _win.READ_ATTRIBUTES,
+                                    share=_win.SHARE_PINNED, directory=None)
+            try:
+                if _win.attributes(handle) & _win.ATTR_DIRECTORY:
+                    _verify_tree(_win.Directory(handle, root.ancestry))
+            finally:
+                _win.close(handle)
+            continue
         try:
             with root.directory((name,)) as child:
                 _verify_tree(child)

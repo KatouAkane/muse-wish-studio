@@ -18,13 +18,13 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 import soundfile as sf
 from scipy import signal
 
-from ..models import WishBlueprint
+from ..models import MAX_DYNAMIC_TRACKS, TrackMixSpec, WishBlueprint, quarter_beats_per_bar
 from ..prosody_guard import snap_pitch_to_scale
 from ..safe_fs import safe_open_read_binary
 from ..style_learner import _detect_key_from_chroma, _estimate_bpm_from_audio
@@ -146,6 +146,7 @@ def extract_hum_motif(
     scale_mode: str | None = None,
     quantize_step_beats: float = 0.25,
     max_duration_sec: float = MAX_HUM_DURATION_SEC,
+    time_sig: str = "4/4",
 ) -> dict[str, Any]:
     """Converts a hummed WAV file or buffer into quantized MIDI notes, intervals, and `MusePattern` DSL."""
     max_sec = max(2.0, min(120.0, float(max_duration_sec)))
@@ -288,8 +289,8 @@ def extract_hum_motif(
 
     pitches = [n["pitch"] for n in quantized_notes]
     intervals = [pitches[i + 1] - pitches[i] for i in range(len(pitches) - 1)]
-    est_bars = max(1, int(math.ceil(((quantized_notes[-1]["beat"] + quantized_notes[-1]["duration"]) / 4.0))) if quantized_notes else 2)
-    pattern_dsl = notes_to_musepattern(quantized_notes, key_root=active_key, scale_mode=active_mode, bars=est_bars)
+    est_bars = max(1, int(math.ceil(((quantized_notes[-1]["beat"] + quantized_notes[-1]["duration"]) / quarter_beats_per_bar(time_sig)))) if quantized_notes else 2)
+    pattern_dsl = notes_to_musepattern(quantized_notes, key_root=active_key, scale_mode=active_mode, bars=est_bars, time_sig=time_sig)
 
     return {
         "bpm": active_bpm,
@@ -303,6 +304,47 @@ def extract_hum_motif(
     }
 
 
+def _quantize_transcription(events: list[dict], bpm: int) -> list[dict]:
+    notes = []
+    for event in events[:4096]:
+        try:
+            start, end = float(event["start_sec"]), float(event["end_sec"])
+            pitch, velocity = int(event["pitch"]), int(event["velocity"])
+        except (TypeError, ValueError, OverflowError, KeyError):
+            continue
+        if not (0 <= start < end <= 90.1 and 0 <= pitch <= 127 and 1 <= velocity <= 127):
+            continue
+        beat = round(start * bpm / 15) / 4
+        notes.append({"beat": beat, "duration": max(.25, round(end * bpm / 15) / 4 - beat),
+                      "pitch": pitch, "velocity": velocity})
+    return sorted(notes, key=lambda n: (n["beat"], n["pitch"]))
+
+
+def _import_tracks(bp: WishBlueprint, tracks: dict[str, list[dict]]) -> list[str]:
+    imported = []
+    for key, label, instrument, role in (
+        ("vocals", "转谱 · 主旋律", "intimate_folk", "lead_solo"),
+        ("other", "转谱 · 伴奏", "warm_piano", "rhythm"),
+        ("bass", "转谱 · 低音", "warm_upright_bass", "bass"),
+    ):
+        notes = tracks.get(key)
+        if not notes or len(bp.tracks_mix) >= MAX_DYNAMIC_TRACKS:
+            continue
+        track = TrackMixSpec(f"take_{key}", label, instrument, gain_db=-7, role=role)
+        bp.tracks_mix.append(track)
+        imported.append(track.name)
+        cursor = 0
+        for section in bp.sections:
+            boundary = cursor + section.bars * bp.beats_per_bar()
+            section.track_notes[track.name] = [
+                {**event, "beat": event["beat"] - cursor,
+                 "duration": min(event["duration"], boundary - event["beat"])}
+                for event in notes if cursor <= event["beat"] < boundary
+            ]
+            cursor = boundary
+    return imported
+
+
 def hum_to_blueprint(
     hum_wav_or_audio: str | Path | np.ndarray,
     wish_text: str = "根据哼唱动机编配温暖律动编曲",
@@ -311,9 +353,30 @@ def hum_to_blueprint(
     language_mode: str = "zh",
     vocal_gender: str = "female",
     packs_dir: str | None = None,
+    *,
+    transcribe: Callable[[Path], dict] | None = None,
+    time_sig: str = "4/4",
 ) -> tuple[WishBlueprint, dict[str, Any]]:
     """End-to-end Hum-to-Song pipeline: extracts YIN motif and seeds `LEGO Pipeline` arrangement."""
-    motif = extract_hum_motif(hum_wav_or_audio, sample_rate=sample_rate)
+    motif = extract_hum_motif(hum_wav_or_audio, sample_rate=sample_rate, time_sig=time_sig)
+    tracks = {}
+    if transcribe and isinstance(hum_wav_or_audio, (Path, str)) and Path(hum_wav_or_audio).suffix.lower() == ".wav":
+        result = transcribe(Path(hum_wav_or_audio))
+        if result.get("degraded") is False and isinstance(result.get("tracks"), dict):
+            tracks = {
+                k: _quantize_transcription(events, motif["bpm"])
+                for k, events in result["tracks"].items() if k in ("vocals", "other", "bass") and isinstance(events, list)
+            }
+            melody = _quantize_transcription(result.get("notes", []), motif["bpm"])
+            if melody:
+                tracks["vocals"] = melody
+                pitches = [event["pitch"] for event in melody]
+                bars = math.ceil((melody[-1]["beat"] + melody[-1]["duration"]) / quarter_beats_per_bar(time_sig))
+                pattern = notes_to_musepattern(melody, motif["detected_key"], motif["detected_scale"], bars, time_sig)
+                motif.update(notes=melody, note_count=len(melody), pattern_dsl=pattern,
+                             motif_intervals=[b - a for a, b in zip(pitches, pitches[1:])])
+        if not any(tracks.values()):
+            motif["degrade_reason"] = result.get("reason", "no_pitched_stems")
     bp = compose_wish_blueprint(
         wish_text=wish_text,
         genre_pack_id=genre_pack_id,
@@ -322,9 +385,14 @@ def hum_to_blueprint(
         bpm_override=motif["bpm"],
         key_override=motif["detected_key"],
         seed_motif_intervals=motif["motif_intervals"] or None,
+        time_sig=time_sig,
         packs_dir=packs_dir,
     )
+    motif["imported_tracks"] = _import_tracks(bp, tracks)
+    motif["engine"] = "demucs_v4_basic_pitch_onnx" if motif["imported_tracks"] else "yin"
     bp.provenance["hum_alchemy"] = {
+        "imported_tracks": motif["imported_tracks"],
+        "engine": motif["engine"],
         "note_count": motif["note_count"],
         "detected_key": motif["detected_key"],
         "detected_scale": motif["detected_scale"],
@@ -336,8 +404,10 @@ def hum_to_blueprint(
 
 def probe_phase2_alchemy_tools(workspace_root: str | Path | None = None) -> dict[str, Any]:
     """Probes commercial-safe Phase 2 audio alchemy packages (`Demucs v4` MIT, `BasicPitch` Apache-2.0)."""
-    root = Path(workspace_root) if workspace_root else Path(__file__).resolve().parent.parent.parent
-    gpu_venv_dir = Path(os.environ.get("MUSEWISH_GPU_VENV", str(root / ".venv-gpu")))
+    from ..safe_fs import resolve_data_root
+
+    root = Path(workspace_root) if workspace_root else resolve_data_root(Path(__file__).resolve().parent.parent.parent)
+    gpu_venv_dir = Path(os.environ.get("MUSEWISH_GPU_VENV", str(resolve_data_root(root) / ".venv-gpu")))
     gpu_py = gpu_venv_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
     def _has_pkg_in_gpu_venv(mod_name: str) -> bool:

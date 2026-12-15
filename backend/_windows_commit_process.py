@@ -4,9 +4,10 @@ import ctypes
 import msvcrt
 import os
 import subprocess
-from contextlib import ExitStack
+import atexit
+from contextlib import ExitStack, contextmanager
 from ctypes import wintypes as win
-from threading import Thread
+from threading import Lock, Thread, Timer, current_thread
 
 
 kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -98,13 +99,17 @@ def _pipe(child_reads: bool, lifetime: ExitStack) -> tuple[int, object]:
         raise
 
 
-def supervise_windows(request: bytes, command: list[str], workspace, timeout: float) -> bytes:
+@contextmanager
+def _contained_child(command, workspace, *, allow_descendants=False):
     with ExitStack() as lifetime, ExitStack() as inheritable:
         job = _check(kernel.CreateJobObjectW(None, None))
         lifetime.callback(kernel.CloseHandle, job)
         limits = _Limits()
         limits.basic.flags = 0x2000 | 0x8  # KILL_ON_JOB_CLOSE | ACTIVE_PROCESS_LIMIT
-        limits.basic.process_limit = 1
+        if allow_descendants:
+            limits.basic.flags = 0x2000
+        else:
+            limits.basic.process_limit = 1
         _check(kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)))
 
         stdin, writer = _pipe(True, lifetime)
@@ -136,7 +141,17 @@ def supervise_windows(request: bytes, command: list[str], workspace, timeout: fl
         lifetime.callback(kernel.CloseHandle, info.process)
         kernel.CloseHandle(info.thread)
         inheritable.close()
+        try:
+            yield job, info.process, writer, reader
+        finally:
+            if kernel.WaitForSingleObject(info.process, 0) != 0:
+                _check(kernel.TerminateJobObject(job, 1))
+                if kernel.WaitForSingleObject(info.process, 5000) != 0:
+                    raise OSError("Timed out confirming commit process exit")
 
+
+def supervise_windows(request: bytes, command: list[str], workspace, timeout: float) -> bytes:
+    with _contained_child(command, workspace) as (job, process, writer, reader):
         output = []
 
         def send() -> None:
@@ -153,13 +168,85 @@ def supervise_windows(request: bytes, command: list[str], workspace, timeout: fl
         receiving = Thread(target=receive, daemon=True)
         sending.start()
         receiving.start()
-        wait_result = kernel.WaitForSingleObject(info.process, int(timeout * 1000))
+        wait_result = kernel.WaitForSingleObject(process, int(timeout * 1000))
         if wait_result != 0:
             _check(kernel.TerminateJobObject(job, 1))
-            if kernel.WaitForSingleObject(info.process, 5000) != 0:
+            if kernel.WaitForSingleObject(process, 5000) != 0:
                 raise OSError("Timed out confirming commit process exit")
         sending.join()
         receiving.join()
         if wait_result != 0:
             return b'{"error":"busy","message":"Commit process timed out and was terminated"}'
         return output[0]
+
+
+# Every leased worker serves exactly one caller at a time and owns no
+# directory handles between transactions. Never retry an ambiguous write.
+_idle = {}
+_guard = Lock()
+
+
+def _retire(worker, *, force=False):
+    with _guard:
+        if not force and _idle.get(worker, (None, None))[1] is not current_thread():
+            return
+        entry = _idle.pop(worker, None)
+    if entry:
+        entry[1].cancel()
+        worker.close()
+
+
+@atexit.register
+def _shutdown():
+    with _guard:
+        workers = list(_idle)
+    for worker in workers:
+        _retire(worker, force=True)
+
+
+def transact_windows(request: bytes, command, workspace, timeout: float) -> bytes:
+    with _guard:
+        entry = _idle.popitem() if _idle else None
+    if entry:
+        worker, (handles, timer) = entry
+        timer.cancel()
+        if kernel.WaitForSingleObject(handles[1], 0) != 0x102:  # WAIT_TIMEOUT means the worker is alive
+            worker.close()
+            entry = None
+    if not entry:
+        worker = ExitStack()
+        handles = worker.enter_context(_contained_child(command, workspace))
+    job, process, writer, reader = handles
+    output = []
+
+    def exchange():
+        try:
+            writer.write(request + b"\n")
+            writer.flush()
+            output.append(reader.readline())
+        except OSError as exc:
+            output.append(exc)
+
+    try:
+        thread = Thread(target=exchange, daemon=True)
+        thread.start()
+        thread.join(timeout)
+        if thread.is_alive():
+            _check(kernel.TerminateJobObject(job, 1))
+            if kernel.WaitForSingleObject(process, 5000) != 0:
+                raise OSError("Timed out confirming commit process exit")
+            thread.join()
+            return b'{"error":"busy","message":"Commit process timed out and was terminated"}'
+        if not output or not isinstance(output[0], bytes) or not output[0].startswith(b'{') or not output[0].endswith(b'\n'):
+            raise OSError("Commit worker did not return a complete response")
+        with _guard:
+            if len(_idle) < 2:
+                timer = Timer(20, _retire, args=(worker,))
+                timer.daemon = True
+                _idle[worker] = handles, timer
+                timer.start()
+                worker = None
+        return output[0]
+    finally:
+        if worker is not None:
+            worker.close()

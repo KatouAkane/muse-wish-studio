@@ -1,0 +1,136 @@
+{
+  "id": "chiptune_arcade_loop",
+  "name": "再投一枚 · Chiptune Arcade Loop",
+  "version": "1.0.0",
+  "license": "MIT",
+  "default_bpm": 148,
+  "bpm_range": [
+    118,
+    180
+  ],
+  "default_key": "A",
+  "scale_mode": "minor",
+  "swing_ratio": 0,
+  "ambience_default": "none",
+  "game_loop_default": true,
+  "instruments": {
+    "chords": "analog_saw_pad",
+    "bass": "acid_303_bass",
+    "drums": "chiptune_arcade_kit",
+    "arp": "chiptune_8bit_arp",
+    "vocal": "clear_energetic"
+  },
+  "ensemble": [
+    {
+      "name": "harmony",
+      "role": "harmony",
+      "label": "方波叠奏",
+      "instrument": "dreamy_synthpop",
+      "gain_db": -5,
+      "pan": -0.23,
+      "reverb_send": 0.34
+    },
+    {
+      "name": "lead_solo",
+      "role": "lead_solo",
+      "label": "脉冲独奏",
+      "instrument": "cyber_pulse_arp",
+      "gain_db": -2.8,
+      "pan": 0.17,
+      "reverb_send": 0.31
+    },
+    {
+      "name": "rhythm",
+      "role": "rhythm",
+      "label": "FM和弦",
+      "instrument": "electric_piano",
+      "gain_db": -3.8,
+      "pan": 0.32,
+      "reverb_send": 0.2
+    },
+    {
+      "name": "strings_pad",
+      "role": "pad",
+      "label": "铜管长音",
+      "instrument": "synth_brass_80s",
+      "gain_db": -4.5,
+      "pan": -0.31,
+      "reverb_send": 0.38
+    }
+  ],
+  "progressions": {
+    "A": [
+      "Am",
+      "G",
+      "F",
+      "E7"
+    ],
+    "B": [
+      "C",
+      "G",
+      "Dm",
+      "Am"
+    ],
+    "C": [
+      "F",
+      "G",
+      "Am",
+      "E7"
+    ]
+  },
+  "drum_patterns": {
+    "Verse": {
+      "kick": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+      "snare": [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      "chh": [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0],
+      "ohh": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+      "clap": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "tom": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rim": [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+      "crash": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    },
+    "Chorus": {
+      "kick": [1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0],
+      "snare": [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0],
+      "chh": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      "ohh": [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+      "clap": [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      "tom": [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1],
+      "rim": [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0],
+      "crash": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    }
+  },
+  "prompt_tags": "arcade chiptune loop, square wave counterpoint, quick arpeggios, noise channel snare, acid bass",
+  "sample_lyrics": {
+    "zh": [
+      "一枚硬币卡在铁槽",
+      "拍两下就往下掉",
+      "红色按钮磨出了白边",
+      "你把摇杆推到最左边",
+      "还差两分就能上榜",
+      "三个字母留给谁",
+      "柜台的猫打了个哈欠",
+      "我们说好最后一回"
+    ],
+    "ja": [
+      "コインがつまった",
+      "ふたつたたいておとす",
+      "あかいボタンのしろいふち",
+      "レバーをひだりにたおす",
+      "あとにてんだけ",
+      "なまえをいれて",
+      "ねこがあくびをした",
+      "これでさいごにしよう"
+    ],
+    "en": [
+      "Coin stuck in the slot",
+      "Two taps make it drop",
+      "Red button worn to white",
+      "Push the stick hard left",
+      "Two points from the top",
+      "Type your name in here",
+      "Cat yawns by the till",
+      "One last game we swear"
+    ]
+  }
+}

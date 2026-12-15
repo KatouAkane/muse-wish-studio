@@ -1,0 +1,4 @@
+<region> sample=brass_sax/brass_sax17.wav pitch_keycenter=48 lokey=0 hikey=53 loop_mode=loop_continuous loop_start=58800 loop_end=171989
+<region> sample=brass_sax/brass_sax19.wav pitch_keycenter=58 lokey=54 hikey=61 loop_mode=loop_continuous loop_start=58800 loop_end=171989
+<region> sample=brass_sax/brass_sax20.wav pitch_keycenter=64 lokey=62 hikey=70 loop_mode=loop_continuous loop_start=58800 loop_end=171989
+<region> sample=brass_sax/brass_sax22.wav pitch_keycenter=76 lokey=71 hikey=127 loop_mode=loop_continuous loop_start=58800 loop_end=171989

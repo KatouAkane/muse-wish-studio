@@ -1,0 +1,7 @@
+<region> sample=rhodes_ep/rhodes_ep23.wav pitch_keycenter=36 lokey=0 hikey=42
+<region> sample=rhodes_ep/rhodes_ep24.wav pitch_keycenter=48 lokey=43 hikey=51
+<region> sample=rhodes_ep/rhodes_ep25.wav pitch_keycenter=54 lokey=52 hikey=57
+<region> sample=rhodes_ep/rhodes_ep26.wav pitch_keycenter=60 lokey=58 hikey=63
+<region> sample=rhodes_ep/rhodes_ep27.wav pitch_keycenter=66 lokey=64 hikey=69
+<region> sample=rhodes_ep/rhodes_ep28.wav pitch_keycenter=72 lokey=70 hikey=78
+<region> sample=rhodes_ep/rhodes_ep29.wav pitch_keycenter=84 lokey=79 hikey=127

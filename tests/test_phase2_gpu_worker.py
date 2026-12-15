@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from tests.parallel_suite import load_tests
 from pathlib import Path
 
 import numpy as np

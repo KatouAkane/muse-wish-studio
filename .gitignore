@@ -3,25 +3,23 @@
 .venv-gpu/
 .phase2_models/
 .cache/
+desktop-tauri/target/
+desktop-tauri/gen/
+plugin/node_modules/
+plugin/dist/
+studio_core/audio/_mix_avx2_*.dll
 
-# Runtime cross-process lock & transaction state
+# Runtime cross-process lock, data root & local creative projects (stored externally in d:\ai\gemini\音乐)
 .musewish-control/
-projects/.create_*
-projects/.deleted_*
-
-# Heavy rendered PCM audio & ZIP bundles inside workspace projects (keep project.json / MIDI / HTML sheets tracked)
-projects/*/audio/
-projects/*/game_layers/
-projects/*/uploads/
-projects/*/export/stems/
-projects/*/export/*.wav
-projects/*/export/*.zip
+projects/
+_handoff/
 
 # Python bytecode & temporary staging files
 __pycache__/
 *.py[cod]
 *$py.class
 *.part
+*.tmp.*
 
 # OS metadata
 .DS_Store

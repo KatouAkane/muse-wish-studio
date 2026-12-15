@@ -9,8 +9,9 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
+from tests.lease_clock import age_leases
 import unittest
+from tests.parallel_suite import load_tests
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -36,6 +37,7 @@ class TestM7BR3ReleaseRegressions(unittest.TestCase):
         wish = self.client.post("/api/wish", json={
             "wish_text": "末班车扶手上的余温",
             "genre_pack_id": "indie_folk_ballad",
+            "form_preset": "sketch_45s",
             "bpm_override": 96,
             "vocal_gender": "instrumental",
             "generate_variants": False,
@@ -126,11 +128,11 @@ class TestM7BR3ReleaseRegressions(unittest.TestCase):
 
         def slow_pass(*args, **kwargs):
             result = run_audio_qa_gate(*args, **kwargs)
-            time.sleep(31)
+            age_leases(self.store, self.pid)
             return result
 
         def slow_failure(*args, **kwargs):
-            time.sleep(31)
+            age_leases(self.store, self.pid)
             raise OSError("late QA read error on current generation")
 
         with mock.patch(qa, side_effect=slow_pass):

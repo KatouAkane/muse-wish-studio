@@ -77,7 +77,14 @@ def _extract_token_phonetics(tok: LyricToken) -> tuple[str, str, bool]:
     if tok.lang == "ja" and tok.text in ("ん", "ン") or tok.phonetic == "n":
         return "nasal", "n", False
 
-    ph = re.sub(r"[^a-z]", "", (tok.phonetic or tok.text).lower())
+    import unicodedata
+    reading = tok.phonetic or tok.text
+    if re.search(r"[ぁ-ヿ]", reading):
+        from ..prosody_guard import split_japanese_morae
+        reading = "".join(m[1] for m in split_japanese_morae(reading))
+    reading = unicodedata.normalize("NFD", reading.lower()).translate(
+        str.maketrans("ɑæɒɛəɪʊɔʌʃθŋ", "aaoeeiuoastn"))
+    ph = re.sub(r"[^a-z]", "", reading)
     if not ph:
         return "none", "a", False
 
@@ -136,6 +143,22 @@ def synthesize_formant_note(
     if n_samples <= 16:
         return np.zeros(max(0, n_samples), dtype=np.float64)
 
+    from .vocal_articulation import color, contour
+    from dataclasses import replace
+    if tok.phonetic_override:
+        if tok.lang=="ja":
+            from ..prosody_guard import split_japanese_morae
+            morae = split_japanese_morae(tok.phonetic_override)
+            if len(morae)>1:
+                weights = [1 if roman=="q" else 2 for _,roman,_ in morae]
+                edges = np.rint(np.cumsum([0]+weights)*n_samples/sum(weights)).astype(int)
+                return np.concatenate([
+                    synthesize_formant_note(
+                        replace(tok,text=kana,phonetic=roman,phonetic_override=""),
+                        int(edges[i+1]-edges[i]),sr,vocal_gender,
+                        prev_midi_pitch if not i else tok.midi_pitch,legato_from_prev or i>0)
+                    for i,(kana,roman,_) in enumerate(morae)])
+        tok = replace(tok, phonetic=tok.phonetic_override, text=tok.phonetic_override)
     cons_type, vowel_key, is_geminate = _extract_token_phonetics(tok)
     if is_geminate:
         # Japanese `っ` sokuon: crisp short attack then rhythmic glottal breath pause
@@ -149,31 +172,8 @@ def synthesize_formant_note(
         ) * 0.55
         return out
 
-    target_midi = float(tok.midi_pitch)
-    if vocal_gender == "male" and target_midi >= 58.0:
-        target_midi -= 12.0
-
-    t = np.arange(n_samples, dtype=np.float64) / sr
-    dur_s = n_samples / sr
-
-    # Pitch contour: smooth legato glide from previous note or gentle natural scoop-in (-0.35 st)
-    if legato_from_prev and prev_midi_pitch is not None:
-        start_midi = float(prev_midi_pitch - (12.0 if (vocal_gender == "male" and prev_midi_pitch >= 58) else 0.0))
-        start_midi = float(np.clip(start_midi, target_midi - 5.0, target_midi + 5.0))
-        glide_tau = 0.028
-    else:
-        start_midi = target_midi - 0.30
-        glide_tau = 0.018
-
-    midi_contour = target_midi + (start_midi - target_midi) * np.exp(-t / glide_tau)
-
-    # Delayed natural singing vibrato on sustained notes (>= 0.28s)
-    if dur_s >= 0.28:
-        vib_ramp = np.clip((t - 0.11) / 0.12, 0.0, 1.0)
-        vib_semitones = 0.22 * vib_ramp * np.sin(2.0 * math.pi * 5.4 * t)
-        midi_contour = midi_contour + vib_semitones
-
-    f0_t = 440.0 * (2.0 ** ((midi_contour - 69.0) / 12.0))
+    t = np.arange(n_samples) / sr
+    f0_t = contour(tok, t, n_samples/sr, prev_midi_pitch if legato_from_prev else None)
     phase = 2.0 * math.pi * np.cumsum(f0_t) / sr
 
     # Band-limited Rosenberg-inspired glottal harmonic pulse train
@@ -192,7 +192,7 @@ def synthesize_formant_note(
     voiced = (y_f1 + y_f2 + y_f3) + 0.18 * np.sin(phase)
 
     # Initial consonant articulation transient
-    rng = np.random.default_rng(abs(hash((tok.text, tok.beat_start, tok.midi_pitch))) % (2**31))
+    rng = np.random.default_rng(int(abs(tok.beat_start)*1000)+int(abs(tok.midi_pitch)))
     cons_samples = min(n_samples // 3, int(sr * 0.026))
     if cons_samples > 8 and cons_type in ("fricative", "plosive"):
         noise = rng.standard_normal(cons_samples)
@@ -216,7 +216,7 @@ def synthesize_formant_note(
     )[:n_samples]
 
     peak = float(np.max(np.abs(voiced)) + 1e-9)
-    return (voiced / peak) * env * 0.44 * accent_boost
+    return color((voiced / peak) * env * 0.44 * accent_boost, tok, sr)
 
 
 async def _fetch_edge_tts_wav_async(text: str, voice: str, out_media_path: Path) -> bool:
@@ -288,7 +288,7 @@ def synthesize_vocal_guide_stem(
         return stereo
 
     bpm = max(48, int(blueprint.bpm))
-    beats_per_bar = int(blueprint.time_sig.split("/")[0]) if "/" in blueprint.time_sig else 4
+    beats_per_bar = blueprint.beats_per_bar()
     sec_per_beat = 60.0 / bpm
 
     sec_beat_offset = 0.0
@@ -318,12 +318,16 @@ def synthesize_vocal_guide_stem(
                     prev_midi_pitch=prev_pitch,
                     legato_from_prev=is_legato,
                 )
+                if tok.breath_before:
+                    from .vocal_articulation import breathe
+                    breathe(sec_mono, i0, sr)
                 sec_mono[i0:i1] += note_wave
                 prev_pitch = int(tok.midi_pitch)
                 prev_end_beat = float(tok.beat_start) + float(tok.duration_beats)
 
             if prefer_edge_tts and sec.lyrics_lines:
-                joined_text = " ".join(sec.lyrics_lines)
+                from ..readings import singing_lines
+                joined_text = " ".join(singing_lines(sec,blueprint.language_mode))
                 with tempfile.TemporaryDirectory() as tmp_d:
                     tts_file = Path(tmp_d) / "sec_tts.wav"
                     tts_res = try_synthesize_edge_tts_reference(
@@ -336,14 +340,7 @@ def synthesize_vocal_guide_stem(
                     if tts_res.get("used_edge_tts"):
                         sec_mono = _modulate_tts_envelope_onto_singing(sec_mono, tts_file, sr)
 
-            # Subtle vocal stereo double-tracking micro-widening (+9 ms Haas at -14 dB)
-            haas_delay = min(len(sec_mono) - 1, max(1, int(sr * 0.009)))
-            dbl = np.zeros_like(sec_mono)
-            if haas_delay > 0 and len(sec_mono) > haas_delay:
-                dbl[haas_delay:] = sec_mono[:-haas_delay] * 0.18
-
-            stereo[sec_samples_start:sec_samples_end, 0] += sec_mono + dbl
-            stereo[sec_samples_start:sec_samples_end, 1] += sec_mono - dbl
+            stereo[sec_samples_start:sec_samples_end] += sec_mono[:, None]
 
         sec_beat_offset += float(sec.bars * beats_per_bar)
 

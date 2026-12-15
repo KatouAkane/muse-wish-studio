@@ -16,12 +16,16 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import struct
+import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from contextlib import contextmanager
+from contextvars import copy_context
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -29,8 +33,10 @@ from typing import Any
 import numpy as np
 import soundfile as sf
 
+from ..instrument_catalog import build_dynamic_instrumentation_prompt, get_instrument_catalog_payload
+from ..job_progress import JobCancelled, job_id, on_cancel, report
 from ..models import WishBlueprint
-from ..providers import UnconfiguredExternalSlot
+from ..providers import UnconfiguredExternalSlot, RemoteGPUWorkerAdapter, provider_status, _NoRedirect, read_worker_stream
 from ..safe_fs import (
     _normalize_rel_parts,
     directory_session,
@@ -42,8 +48,8 @@ from ..safe_fs import (
 from .alchemy_ingestor import probe_phase2_alchemy_tools
 from .offline_synth import DEFAULT_SAMPLE_RATE, render_blueprint_to_files
 
-MAX_GPU_AUDIO_BYTES = 80 * 1024 * 1024  # 80 MiB hard cap on GPU worker responses
-DEFAULT_GPU_RENDER_TIMEOUT_SEC = float(os.environ.get("MUSEWISH_GPU_RENDER_TIMEOUT_SEC", "240.0"))
+MAX_GPU_AUDIO_BYTES = 240 * 1024 * 1024  # 240 MiB hard cap supporting up to 11-min stereo WAV responses
+DEFAULT_GPU_RENDER_TIMEOUT_SEC = float(os.environ.get("MUSEWISH_GPU_RENDER_TIMEOUT_SEC", "600.0"))
 
 
 def _read_bounded_response(resp: Any, max_bytes: int = MAX_GPU_AUDIO_BYTES) -> bytes:
@@ -253,6 +259,49 @@ GREEN_ENGINE_CATALOG: dict[str, GreenCommercialEngineSpec] = {
 }
 
 
+def checkpoints(rows):
+    import re
+    licenses = {"ace_step_1_5":"MIT","openvoice_v2":"MIT","cosyvoice_2":"Apache-2.0","demucs_v4":"MIT"}
+    from ..lora import validate_name
+    adapters = [dict(model="ace_step_lora", file=validate_name(r.get("file")), license=r["license"],
+                     sha256=r["sha256"]) for r in rows if r.get("model")=="ace_step_lora"
+                and r.get("license") in ("NOASSERTION","MIT","CC0-1.0","Apache-2.0")
+                and re.fullmatch("[0-9a-f]{64}",r.get("sha256",""))]
+    return adapters + [{"model":item["model"], "license":licenses[item["model"]], "sha256":item["sha256"],
+             "file":item["file"]} for item in rows if item.get("model") in licenses and
+            re.fullmatch("[0-9a-f]{64}",item.get("sha256","")) and item.get("file") in
+            {"model.safetensors","llm.pt","flow.pt","hift.pt","checkpoint.pth","955717e8-8726e21a.th",
+             "Qwen3-Embedding-0.6B/model.safetensors","diffusion_pytorch_model.safetensors",
+             "campplus.onnx","speech_tokenizer_v2.onnx","spk2info.pt"}]
+
+
+def recommend_tier(gb):
+    # Conservative handling for 4–6 GB and 10–16 GB.
+    return 2 if gb >= 16 else 1 if gb >= 6 else 0
+
+
+def hardware_gb(health):
+    if health.get("vram_total_gb"):
+        return float(health["vram_total_gb"])
+    import subprocess
+    import time
+    stamp,gb = getattr(hardware_gb,"cached",(0,0))
+    if gb and time.monotonic()-stamp<60:
+        return gb
+    try:
+        raw = subprocess.check_output(["nvidia-smi","--query-gpu=memory.total","--format=csv,noheader,nounits"],
+                                      timeout=10,stderr=subprocess.DEVNULL,
+                                      creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        gb = round(int(raw.splitlines()[0])/1024,1)
+        hardware_gb.cached = (time.monotonic(),gb)
+        return gb
+    except (ValueError,IndexError,OSError,subprocess.SubprocessError):
+        return 0
+
+
+REMOTE = {"remote_gpu":"ace_step_1_5", "remote_cosyvoice_2":"cosyvoice_2", "remote_openvoice_v2":"openvoice_v2"}
+
+
 class LocalGPUModelAdapter:
     """Zero-proxy loopback HTTP REST client for decoupled Phase 2 local 8GB GPU worker."""
 
@@ -261,12 +310,20 @@ class LocalGPUModelAdapter:
         base_url: str | None = None,
         exchange_dir: str | Path | None = None,
         max_audio_bytes: int = MAX_GPU_AUDIO_BYTES,
+        remote: RemoteGPUWorkerAdapter | None = None,
     ) -> None:
         raw_url = base_url or os.environ.get("MUSEWISH_LOCAL_GPU_URL", "http://127.0.0.1:8019")
+        self.remote = remote
+        self.wav_stream = False
         self.base_url = raw_url.rstrip("/")
+        if remote:
+            self.base_url = remote.transport.url
+        elif (not re.fullmatch(r"http://(?:localhost|127\.0\.0\.1)(?::[0-9]{1,5})?",self.base_url)
+              or urllib.parse.urlsplit(self.base_url).port==0):
+            raise ValueError("Local GPU requires a loopback HTTP origin")
         env_exchange = exchange_dir or os.environ.get("MUSEWISH_GPU_EXCHANGE_DIR")
         # Preserve raw unresolved configured path so symlinks/junctions on exchange_dir itself are caught!
-        self._raw_exchange_dir: Path | None = Path(env_exchange) if env_exchange else None
+        self._raw_exchange_dir: Path | None = Path(env_exchange) if env_exchange and not remote else None
         self.exchange_dir: Path | None = self._raw_exchange_dir
         self.max_audio_bytes = max(1024 * 1024, int(max_audio_bytes))
         self._exchange_ancestry = None
@@ -277,7 +334,7 @@ class LocalGPUModelAdapter:
             except (OSError, ValueError):
                 pass
         # Bypass environment proxies so localhost checks never stall or route externally
-        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self._opener = remote.transport if remote else urllib.request.build_opener(urllib.request.ProxyHandler({}),_NoRedirect())
 
     @contextmanager
     def _exchange_root(self):
@@ -338,25 +395,137 @@ class LocalGPUModelAdapter:
                 raise RuntimeError("GPU exchange file exceeds maximum allowed audio byte limit")
             return raw
 
-    def probe_health(self, timeout_sec: float = 0.35) -> dict[str, Any]:
+    def probe_health(self, timeout_sec: float = 1.5) -> dict[str, Any]:
         url = f"{self.base_url}/health"
         req = urllib.request.Request(url, headers={"Connection": "close"}, method="GET")
         try:
             with self._opener.open(req, timeout=timeout_sec) as resp:
                 body = json.loads(_read_bounded_response(resp, max_bytes=1024 * 1024).decode("utf-8"))
+                self.wav_stream = body.get("wav_stream") is True
+                if self.remote:
+                    return {"online":body.get("status")=="ok", "vram_total_gb":float(body.get("vram_total_gb") or 0)}
                 return {
                     "online": resp.status == 200,
                     "base_url": self.base_url,
                     "loaded_models": body.get("models", []),
+                    "active_loaded_model": body.get("active_loaded_model"),
+                    "cuda_available": bool(body.get("cuda_available", False)),
+                    "device_name": body.get("device_name", ""),
                     "vram_free_gb": body.get("vram_free_gb"),
+                    "vram_total_gb": body.get("vram_total_gb"),
+                    "vram_allocated_mb": body.get("vram_allocated_mb"),
+                    "idle_unload_sec": body.get("idle_unload_sec"),
+                    "idle_remaining_sec": body.get("idle_remaining_sec"),
                 }
         except Exception as exc:
             return {
                 "online": False,
                 "base_url": self.base_url,
                 "loaded_models": [],
+                "active_loaded_model": None,
                 "reason": f"worker_offline ({type(exc).__name__})",
             }
+
+    def free_vram(self, timeout_sec: float = 6.0) -> dict[str, Any]:
+        url = f"{self.base_url}/v1/free"
+        req = urllib.request.Request(url, data=b"{}", headers={"Content-Type": "application/json", "Connection": "close"}, method="POST")
+        try:
+            with self._opener.open(req, timeout=timeout_sec) as resp:
+                body = json.loads(_read_bounded_response(resp, max_bytes=1024 * 1024).decode("utf-8"))
+                return {"online": resp.status == 200, **body}
+        except Exception as exc:
+            return {
+                "online": False,
+                "freed": False,
+                "evicted_model": None,
+                "reason": f"worker_offline ({type(exc).__name__})",
+            }
+
+    def set_idle_policy(self, idle_unload_sec: float, timeout_sec: float = 4.0) -> dict[str, Any]:
+        url = f"{self.base_url}/v1/idle-policy"
+        payload = json.dumps({"idle_unload_sec": max(0.0, float(idle_unload_sec))}).encode("utf-8")
+        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json", "Connection": "close"}, method="POST")
+        try:
+            with self._opener.open(req, timeout=timeout_sec) as resp:
+                body = json.loads(_read_bounded_response(resp, max_bytes=1024 * 1024).decode("utf-8"))
+                return {"online": resp.status == 200, **body}
+        except Exception as exc:
+            return {
+                "online": False,
+                "updated": False,
+                "reason": f"worker_offline ({type(exc).__name__})",
+            }
+
+    def _json(self, endpoint: str, payload: dict | None = None, timeout: float = 1.0) -> dict:
+        req = urllib.request.Request(f"{self.base_url}{endpoint}",
+                                     data=json.dumps(payload).encode() if payload is not None else None,
+                                     headers={"Content-Type": "application/json", "Connection": "close"})
+        with self._opener.open(req, timeout=timeout) as response:
+            result = json.loads(_read_bounded_response(response, max_bytes=2 * 1024**2))
+            if not isinstance(result, dict):
+                raise ValueError("Invalid GPU response.")
+            return result
+
+    def separate_and_transcribe(self, wav_path: Path) -> dict:
+        try:
+            return self._json("/v1/alchemy/separate-and-transcribe",
+                              {"guide_wav_path": str(wav_path.absolute())}, DEFAULT_GPU_RENDER_TIMEOUT_SEC)
+        except (OSError, ValueError, RuntimeError):
+            return {"degraded": True, "reason": "worker_unavailable", "evaluated": False}
+
+    def extract_voice(self, wav_path: Path, name: str) -> dict:
+        try:
+            return self._json("/v1/voices/extract", {"guide_wav_path": str(wav_path.absolute()), "name": name},
+                              DEFAULT_GPU_RENDER_TIMEOUT_SEC)
+        except urllib.error.HTTPError as exc:
+            if exc.code in (400, 413, 422):
+                raise ValueError("请上传 5–15 秒、非静音的自有干声 WAV。") from exc
+            raise RuntimeError("无法提取音色，请检查 OpenVoice V2 模型和显存。") from exc
+        except (OSError, ValueError) as exc:
+            raise RuntimeError("本机推理服务不可用。") from exc
+
+    @contextmanager
+    def _watch_gpu(self, identity: str | None):
+        """Keep the result request blocking, while reporting worker checkpoints to the Studio SSE queue."""
+        if not identity:
+            yield
+            return
+        finished = threading.Event()
+
+        def cancel():
+            # The cancellation can arrive during upload, before the worker has
+            # registered this particular job. Never cancel another slot owner.
+            while not finished.is_set():
+                try:
+                    if self._json("/v1/cancel", {"job_id": identity}).get("cancelled"):
+                        return
+                except (OSError, ValueError, RuntimeError):
+                    return
+                finished.wait(.25)
+
+        def watch():
+            url = "/v1/progress?" + urllib.parse.urlencode({"job_id": identity})
+            previous = None
+            while not finished.wait(.4):
+                try:
+                    snapshot = self._json(url)
+                    if snapshot.get("active") and snapshot != previous and not finished.is_set():
+                        stage = "远程推理" if getattr(self,"remote",False) else snapshot["stage"]
+                        report(.75 + .12 * float(snapshot["fraction"]), stage)
+                        previous = snapshot
+                except (JobCancelled, OSError, ValueError, RuntimeError, KeyError, TypeError):
+                    return
+
+        with on_cancel(cancel):
+            report(.75, "正在连接远程 GPU" if self.remote else "正在连接本机 GPU")
+            monitor = threading.Thread(target=copy_context().run, args=(watch,), daemon=True, name="mw_gpu_progress")
+            monitor.start()
+            try:
+                yield
+            finally:
+                finished.set()
+                monitor.join(1.2)
+                report(.88, "正在核对 GPU 输出")
 
     def invoke_render(
         self,
@@ -369,53 +538,122 @@ class LocalGPUModelAdapter:
         game_loop_mode: bool = False,
         output_session=None,
     ) -> dict[str, Any]:
-        url = f"{self.base_url}{engine_spec.endpoint_path}"
-        encoded = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        req = urllib.request.Request(
-            url,
-            data=encoded,
-            headers={"Content-Type": "application/json", "Connection": "close"},
-            method="POST",
-        )
-        registered = self._register_exchange_directories()
-        with self._opener.open(req, timeout=timeout_sec) as resp:
-            content_type = (resp.headers.get("Content-Type") or "").lower()
-            raw_bytes = _read_bounded_response(resp, max_bytes=self.max_audio_bytes)
-            worker_meta: dict[str, Any] = {}
-
-            if "audio/" in content_type or raw_bytes[:4] == b"RIFF":
-                wav_bytes = raw_bytes
+        # Long local Demucs bundles exceed the legacy JSON limit. Keep legacy
+        # metadata for voice cards, region repaint and old worker versions.
+        local_stream = (self.wav_stream and engine_spec.engine_id=="ace_step_1_5"
+                        and payload.get("auto_split_stems") and not payload.get("repaint_section_id")
+                        and (payload.get("vram_tier")==2 or payload.get("duration_seconds",0)>180))
+        if self.remote or local_stream:
+            if self.wav_stream:
+                wav_bytes, worker_meta = read_worker_stream(self._opener,self.base_url,engine_spec.engine_id,
+                                                           payload,timeout_sec,self.max_audio_bytes)
             else:
-                parsed = json.loads(raw_bytes.decode("utf-8"))
-                if not isinstance(parsed, dict):
-                    raise RuntimeError("Local GPU worker JSON response must be an object.")
-                if "audio_base64" in parsed:
-                    wav_bytes = base64.b64decode(parsed["audio_base64"], validate=True)
-                    if len(wav_bytes) > self.max_audio_bytes:
-                        raise RuntimeError("Decoded audio_base64 exceeds maximum allowed byte limit.")
-                elif "exchange_file" in parsed:
-                    wav_bytes = self._read_exchange_file_bytes(str(parsed["exchange_file"]), registered)
-                elif "wav_path" in parsed:
-                    raise RuntimeError(
-                        "Arbitrary local 'wav_path' protocol is disabled for security; "
-                        "return bounded audio stream, audio_base64, or a relative 'exchange_file' inside exchange_dir."
-                    )
+                worker_meta = self.remote.submit(dict(payload,engine=engine_spec.engine_id))
+                wav_bytes = base64.b64decode(worker_meta.pop("audio_base64"),validate=True)
+                if worker_meta.get("audio_sha256") != hashlib.sha256(wav_bytes).hexdigest():
+                    raise ValueError("Remote WAV checksum mismatch")
+                for name,content in worker_meta.get("separated_audio",{}).items():
+                    if hashlib.sha256(base64.b64decode(content,validate=True)).hexdigest()!=worker_meta.get("stem_sha256",{}).get(name):
+                        raise ValueError("Remote stem checksum mismatch")
+            parts = worker_meta.get("separated_audio")
+            if payload.get("return_dry") and worker_meta.get("dry_vocal") is not True:
+                raise ValueError("Missing dry vocal")
+            if self.remote and engine_spec.engine_id=="ace_step_1_5" and payload["auto_split_stems"] and not parts:
+                raise ValueError("Missing Demucs stems")
+            worker_meta = {"target_speaker":worker_meta.get("target_speaker"),
+                           "dry_vocal":worker_meta.get("dry_vocal") is True, "separated_audio":parts or None,
+                           "neural_model_checkpoints":worker_meta.get("neural_model_checkpoints",[])}
+        else:
+            url = f"{self.base_url}{engine_spec.endpoint_path}"
+            encoded = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            req = urllib.request.Request(
+                url,
+                data=encoded,
+                headers={"Content-Type": "application/json", "Connection": "close"},
+                method="POST",
+            )
+            registered = self._register_exchange_directories()
+            with self._opener.open(req, timeout=timeout_sec) as resp:
+                content_type = (resp.headers.get("Content-Type") or "").lower()
+                raw_bytes = _read_bounded_response(resp, max_bytes=self.max_audio_bytes)
+                worker_meta: dict[str, Any] = {}
+
+                if "audio/" in content_type or raw_bytes[:4] == b"RIFF":
+                    wav_bytes = raw_bytes
                 else:
-                    raise RuntimeError("Local GPU worker response did not contain valid WAV audio or audio_base64.")
-                worker_meta = {k: v for k, v in parsed.items() if k not in ("audio_base64", "wav_path")}
+                    parsed = json.loads(raw_bytes.decode("utf-8"))
+                    if not isinstance(parsed, dict):
+                        raise RuntimeError("Local GPU worker JSON response must be an object.")
+                    if "audio_base64" in parsed:
+                        wav_bytes = base64.b64decode(parsed["audio_base64"], validate=True)
+                        if len(wav_bytes) > self.max_audio_bytes:
+                            raise RuntimeError("Decoded audio_base64 exceeds maximum allowed byte limit.")
+                    elif "exchange_file" in parsed:
+                        wav_bytes = self._read_exchange_file_bytes(str(parsed["exchange_file"]), registered)
+                    elif "wav_path" in parsed:
+                        raise RuntimeError(
+                            "Arbitrary local 'wav_path' protocol is disabled for security; "
+                            "return bounded audio stream, audio_base64, or a relative 'exchange_file' inside exchange_dir."
+                        )
+                    else:
+                        raise RuntimeError("Local GPU worker response did not contain valid WAV audio or audio_base64.")
+                    worker_meta = {k: v for k, v in parsed.items() if k not in ("audio_base64", "wav_path")}
+        audio_info = _validate_wav_bytes(wav_bytes, output_wav_path.name, expected_duration_sec, game_loop_mode)
+        if output_session is None:
+            with directory_session(output_wav_path.parent, create=True) as root:
+                write_session_file(root, output_wav_path.name, lambda fh: fh.write(wav_bytes))
+        else:
+            write_session_file(output_session, output_wav_path.name, lambda fh: fh.write(wav_bytes))
+        return {
+            "engine": engine_spec.engine_id,
+            "master_wav": str(output_wav_path),
+            "audio_info": audio_info,
+            "worker_meta": worker_meta,
+        }
 
-            audio_info = _validate_wav_bytes(wav_bytes, output_wav_path.name, expected_duration_sec, game_loop_mode)
-            if output_session is None:
-                with directory_session(output_wav_path.parent, create=True) as root:
-                    write_session_file(root, output_wav_path.name, lambda fh: fh.write(wav_bytes))
-            else:
-                write_session_file(output_session, output_wav_path.name, lambda fh: fh.write(wav_bytes))
-            return {
-                "engine": engine_spec.engine_id,
-                "master_wav": str(output_wav_path),
-                "audio_info": audio_info,
-                "worker_meta": worker_meta,
-            }
+
+def _replace_dry(output, result, bp, sr, audio, split):
+    from .vocal_articulation import shape_neural, shape_ensemble
+    from scipy.signal import resample_poly
+    import math
+
+    def read(name, digest):
+        with open_session_file(output, "dry/"+name, max_bytes=MAX_GPU_AUDIO_BYTES) as f:
+            data = f.read()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError("Dry source changed")
+        return data
+
+    index = json.loads(read("index.json",result["dry_digest"]))
+    stems = {}
+    for name, digest in index["files"].items():
+        raw = read(name+".wav",digest)
+        stems[name], rate = sf.read(io.BytesIO(raw), always_2d=True,dtype="float32")
+        if rate != sr:
+            raise ValueError("Dry rate mismatch")
+    n = len(stems["vocal"])
+
+    def align(raw):
+        x, rate = sf.read(io.BytesIO(raw),always_2d=True,dtype="float32")
+        if rate != 44100 or x.shape[1]!=2 or abs(len(x)/rate-bp.duration_seconds()) > .55 or not np.isfinite(x).all():
+            raise ValueError("Invalid neural stem")
+        common = math.gcd(rate,sr)
+        x = resample_poly(x,sr//common,rate//common,axis=0)
+        return np.pad(x[:n], ((0,max(0,n-len(x))),(0,0)))
+
+    if split:
+        routing = {"vocals":"vocal","drums":"drums","bass":"bass","other":"chords"}
+        if split.keys() != routing.keys():
+            raise ValueError("Missing separated channel")
+        for buf in stems.values():
+            buf.fill(0)
+        for key, name in routing.items():
+            stems[name] = align(split[key] if isinstance(split[key],bytes) else base64.b64decode(split[key],validate=True))
+        return stems, []
+    source = align(audio)
+    stems["vocal"] = shape_neural(source, bp, sr)
+    shape_ensemble(source, stems, bp, sr)
+    return stems, index["kicks"]
 
 
 class AudioEngineRouter:
@@ -438,13 +676,9 @@ class AudioEngineRouter:
                 "minimax_music_slot",
                 "Interface slot reserved for MiniMax Music API commercial BYOK integration.",
             ),
-            "remote_gpu_render_slot": UnconfiguredExternalSlot(
-                "remote_gpu_render_slot",
-                "Interface slot reserved for remote Colab / Serverless GPU render worker.",
-            ),
         }
 
-    def get_engines_status(self, probe_timeout_sec: float = 0.30) -> dict[str, Any]:
+    def get_engines_status(self, probe_timeout_sec: float = 1.5) -> dict[str, Any]:
         gpu_health = self.gpu_adapter.probe_health(timeout_sec=probe_timeout_sec)
         alchemy_probe = probe_phase2_alchemy_tools(self.workspace_root)
         loaded = set(gpu_health.get("loaded_models", []))
@@ -463,14 +697,28 @@ class AudioEngineRouter:
                 "status": status_label,
             }
 
+        settings = provider_status()
+        gb = hardware_gb(gpu_health)
+        for name,model in REMOTE.items():
+            engines[name] = {**engines[model], "display_name":"Colab · "+engines[model]["display_name"],
+                             "core_tier":"remote_gpu","ready":settings["gpu"]["configured"],
+                             "notes":"渲染将上传歌词和引导音频至已配置节点"}
         return {
+            "providers":settings, "hardware_gb":gb, "recommended_tier":recommend_tier(gb),
             "active_default": "symbolic_whitebox",
             "core1_whitebox_ready": True,
             "core2_local_gpu_worker": gpu_health,
             "phase2_alchemy_probes": alchemy_probe,
             "engines": engines,
+            "instrument_catalog": get_instrument_catalog_payload(),
             "core3_cloud_slots": {k: slot.worker_status() for k, slot in self.cloud_slots.items()},
         }
+
+    def free_gpu_vram(self, timeout_sec: float = 6.0) -> dict[str, Any]:
+        return self.gpu_adapter.free_vram(timeout_sec=timeout_sec)
+
+    def set_gpu_idle_policy(self, idle_unload_sec: float, timeout_sec: float = 4.0) -> dict[str, Any]:
+        return self.gpu_adapter.set_idle_policy(idle_unload_sec=idle_unload_sec, timeout_sec=timeout_sec)
 
     def build_core2_generation_payload(
         self,
@@ -478,17 +726,21 @@ class AudioEngineRouter:
         guide_wav_path: str | None = None,
     ) -> dict[str, Any]:
         """Formats timestamped lyrics, BPM/Key tags, and white-box guide stem path for ACE-Step / CosyVoice 2."""
-        sec_per_beat = 60.0 / max(48, blueprint.bpm)
-        beats_per_bar = int(blueprint.time_sig.split("/")[0]) if "/" in blueprint.time_sig else 4
+        sec_per_beat = 60.0 / max(40, blueprint.bpm)
+        beats_per_bar = blueprint.beats_per_bar()
         lrc_lines: list[str] = []
+        section_boundaries_sec: list[float] = []
+        soloing = any(t.solo for t in blueprint.tracks_mix)
         cursor_beat = 0.0
         for sec in blueprint.sections:
             sec_t = cursor_beat * sec_per_beat
+            section_boundaries_sec.append(round(sec_t, 3))
             mm, ss = int(sec_t // 60), sec_t % 60.0
             lrc_lines.append(f"[{mm:02d}:{ss:05.2f}][{sec.kind}]")
             if sec.lyrics_lines:
                 line_step = (sec.bars * beats_per_bar) / max(1, len(sec.lyrics_lines))
-                for idx, ln in enumerate(sec.lyrics_lines):
+                from ..readings import singing_lines
+                for idx, ln in enumerate(singing_lines(sec, blueprint.language_mode)):
                     lt = (cursor_beat + idx * line_step) * sec_per_beat
                     lmm, lss = int(lt // 60), lt % 60.0
                     lrc_lines.append(f"[{lmm:02d}:{lss:05.2f}]{ln}")
@@ -496,17 +748,51 @@ class AudioEngineRouter:
 
         return {
             "title": blueprint.title,
-            "prompt_tags": blueprint.prompt_tags_export,
+            "prompt_tags": build_dynamic_instrumentation_prompt(blueprint),
             "bpm": blueprint.bpm,
+            "time_sig": blueprint.time_sig,
             "key_root": blueprint.key_root,
             "scale_mode": blueprint.scale_mode,
             "duration_seconds": blueprint.duration_seconds(),
             "language_mode": blueprint.language_mode,
             "vocal_gender": blueprint.vocal_gender,
             "game_loop_mode": blueprint.game_loop_mode,
+            "lora_id": blueprint.lora_id, "lora_strength": blueprint.lora_strength,
+            "cover_strength": round(float(getattr(blueprint, "cover_strength", 0.68)), 2),
+            "section_boundaries_sec": section_boundaries_sec,
+            "section_ids": [section.id for section in blueprint.sections],
+            "locked_section_ids": [section.id for section in blueprint.sections if section.locked],
+            "accompaniment_tracks": [
+                t.name for t in blueprint.tracks_mix if t.name != "vocal" and not t.mute and (t.solo or not soloing)
+            ][:24],
             "timestamped_lyrics": "\n".join(lrc_lines),
             "guide_wav_path": guide_wav_path or "",
         }
+
+    def convert_recording(self, bp, samples, rate, voice_id, remote, folder):
+        """Submit only the actual performance. No guide generation or carrier fallback."""
+        from .live_recorder import decode, wav
+        from ..safe_fs import safe_read_bytes
+        import re
+        if not re.fullmatch(r"voice_[0-9a-f]{32}",voice_id) or np.max(abs(samples)) < .0003:
+            raise ValueError("请选择已授权的音色卡，并检查实录信号")
+        adapter = LocalGPUModelAdapter(remote=RemoteGPUWorkerAdapter()) if remote else self.gpu_adapter
+        if not remote and hasattr(self,"start_gpu"):
+            self.start_gpu()
+        adapter.probe_health(timeout_sec=8 if remote else 1.5)
+        payload=self.build_core2_generation_payload(bp)
+        payload.update(lora_id="",guide_audio_base64=base64.b64encode(wav(samples.mean(axis=1),rate)).decode("ascii"),
+                       duration_seconds=len(samples)/rate,voice_id=voice_id,return_dry=True)
+        result=adapter.invoke_render(GREEN_ENGINE_CATALOG["openvoice_v2"],payload,folder/"converted.wav",
+                                     expected_duration_sec=len(samples)/rate)
+        meta=result["worker_meta"]
+        if not meta.get("dry_vocal") or meta.get("target_speaker")!=voice_id:
+            raise ValueError("节点未确认实录声线")
+        data=decode(safe_read_bytes(folder,"converted.wav",max_bytes=MAX_GPU_AUDIO_BYTES),rate)
+        out=np.zeros_like(samples)
+        n=min(len(data),len(out))
+        out[:n]=data[:n]
+        return out,checkpoints(meta.get("neural_model_checkpoints",[]))
 
     def render_project_audio(
         self,
@@ -516,9 +802,38 @@ class AudioEngineRouter:
         sample_rate: int = DEFAULT_SAMPLE_RATE,
         prefer_edge_tts: bool = False,
         fallback_to_whitebox: bool = True,
+        *,
+        repaint_section_id: str = "",
+        repaint_source: Path | None = None,
+        voice_id: str = "",
+        auto_split_stems: bool = True,
     ) -> dict[str, Any]:
         """Renders audio through the requested engine tier, ensuring white-box stems are always available."""
+        requested = engine_mode
+        remote = requested in REMOTE
+        if remote:
+            engine_mode = REMOTE[requested]
+            fallback_to_whitebox = False
+            if voice_id or repaint_section_id:
+                raise ValueError("Voice cards and repaint require a local worker")
+        if repaint_section_id:
+            target = next((section for section in blueprint.sections if section.id == repaint_section_id), None)
+            if not target or target.locked or engine_mode != "ace_step_1_5" or not repaint_source:
+                raise ValueError("Repaint requires an unlocked ACE-Step section and a verified master.")
+        if voice_id and engine_mode != "openvoice_v2":
+            raise ValueError("Voice cards require OpenVoice V2.")
+        if engine_mode=="ace_step_1_5" and blueprint.lora_id:
+            from ..lora import validate_name
+            validate_name(blueprint.lora_id)
+            fallback_to_whitebox = False
+        if repaint_section_id or voice_id:
+            fallback_to_whitebox = False
         out_root = Path(os.path.abspath(output_dir))
+        if engine_mode == "symbolic_whitebox":
+            # The synth opens and validates its own pinned output directory.
+            wb = render_blueprint_to_files(blueprint=blueprint, output_dir=out_root,
+                                           sample_rate=sample_rate, prefer_edge_tts=prefer_edge_tts)
+            return {**wb, "requested_engine": engine_mode, "degraded_to_whitebox": False}
         with directory_session(out_root, create=True) as output:
             if engine_mode in self.cloud_slots:
                 if not fallback_to_whitebox:
@@ -535,21 +850,26 @@ class AudioEngineRouter:
                 return wb
 
             # Always render white-box stems first so the 5-track DAW mixer and guide reference stay populated
-            wb_result = render_blueprint_to_files(
-                blueprint=blueprint,
-                output_dir=out_root,
-                sample_rate=sample_rate,
-                prefer_edge_tts=prefer_edge_tts,
-            )
+            from .remix import remix_source
+            with remix_source(None,None):
+                wb_result = render_blueprint_to_files(blueprint, out_root, sample_rate, prefer_edge_tts)
 
-            if engine_mode == "symbolic_whitebox" or engine_mode not in GREEN_ENGINE_CATALOG:
+            if engine_mode not in GREEN_ENGINE_CATALOG:
                 wb_result["requested_engine"] = engine_mode
                 wb_result["degraded_to_whitebox"] = False
                 return wb_result
 
             # Core 2 Local GPU Model dispatch (`ace_step_1_5`, `openvoice_v2`, `cosyvoice_2`)
             spec = GREEN_ENGINE_CATALOG[engine_mode]
-            health = self.gpu_adapter.probe_health(timeout_sec=0.25)
+            adapter = self.gpu_adapter
+            if remote:
+                try:
+                    adapter = LocalGPUModelAdapter(remote=RemoteGPUWorkerAdapter())
+                except (ValueError,OSError):
+                    raise RuntimeError("Remote GPU is not configured") from None
+            if not remote and hasattr(self,"start_gpu"):
+                self.start_gpu()
+            health = adapter.probe_health(timeout_sec=8 if remote else 1.5)
             if not health["online"]:
                 if not fallback_to_whitebox:
                     raise RuntimeError(f"Local GPU engine '{engine_mode}' unavailable: {health.get('reason')}")
@@ -564,25 +884,84 @@ class AudioEngineRouter:
                 blueprint=blueprint,
                 guide_wav_path=wb_result["stem_wavs"].get("vocal") if engine_mode in ("openvoice_v2", "cosyvoice_2") else wb_result["master_wav"],
             )
+            if engine_mode != "ace_step_1_5":
+                payload.pop("lora_id",None)
+                payload.pop("lora_strength",None)
+            tier = provider_status()["tier"]
+            if tier == -1:
+                tier = recommend_tier(float(health.get("vram_total_gb") or 0))
+            payload.update(auto_split_stems=auto_split_stems, vram_tier=tier)
+            if engine_mode in ("cosyvoice_2","openvoice_v2"):
+                payload.update(return_dry=True, guide_wav_path=str(out_root/"dry/vocal.wav"))
+            if voice_id:
+                payload["voice_id"] = voice_id
+            if repaint_section_id:
+                payload.update(repaint_section_id=repaint_section_id, guide_wav_path=str(repaint_source))
+            if remote:
+                path = Path(payload.pop("guide_wav_path")).relative_to(out_root)
+                with open_session_file(output,path.as_posix(),max_bytes=MAX_GPU_AUDIO_BYTES) as f:
+                    guide = f.read()
+                # Downmix large uploads for tunnel limits. Returned stems stay 44.1 kHz stereo.
+                if len(guide)>64*1024**2:
+                    from scipy.signal import resample_poly
+                    import math
+                    data,rate = sf.read(io.BytesIO(guide),dtype="float32",always_2d=True)
+                    common = math.gcd(rate,24000)
+                    mono = resample_poly(data.mean(axis=1),24000//common,rate//common)
+                    buffer = io.BytesIO()
+                    sf.write(buffer,mono,24000,format="WAV",subtype="PCM_16")
+                    guide = buffer.getvalue()
+                payload["guide_audio_base64"] = base64.b64encode(guide).decode("ascii")
+            identity = job_id()
+            if identity:
+                payload["job_id"] = identity
             wb_backup = out_root / "master_whitebox.wav"
             gpu_stage = out_root / f".gpu_stage_{engine_mode}_{uuid.uuid4().hex[:8]}.wav"
             target_duration_sec = blueprint.duration_seconds()
             try:
                 backed_up = False
                 try:
-                    gpu_res = self.gpu_adapter.invoke_render(
-                        spec,
-                        payload,
-                        gpu_stage,
-                        expected_duration_sec=target_duration_sec,
-                        game_loop_mode=bool(blueprint.game_loop_mode),
-                        output_session=output,
-                    )
+                    with adapter._watch_gpu(identity):
+                        gpu_res = adapter.invoke_render(
+                            spec,
+                            payload,
+                            gpu_stage,
+                            expected_duration_sec=target_duration_sec,
+                            game_loop_mode=bool(blueprint.game_loop_mode),
+                            output_session=output,
+                        )
+                    worker_meta = gpu_res.get("worker_meta", {})
+                    if payload.get("lora_id") and not any(
+                            row["model"]=="ace_step_lora" and row["file"]==payload["lora_id"]
+                            for row in checkpoints(worker_meta.get("neural_model_checkpoints",[]))):
+                        raise RuntimeError("Worker did not confirm the requested LoRA checkpoint")
+                    samples = wb_result.get("acoustic_sample_packs",[])
+                    if voice_id and worker_meta.get("target_speaker") != voice_id:
+                        raise RuntimeError("The GPU worker did not apply the selected voice card.")
+                    if repaint_section_id and worker_meta.get("repaint_section_id") != repaint_section_id:
+                        raise RuntimeError("The GPU worker did not confirm the selected repaint region.")
                     audio_info = gpu_res["audio_info"]
                     with open_session_file(output, "master.wav", max_bytes=MAX_GPU_AUDIO_BYTES) as original:
                         write_session_file(output, wb_backup.name, lambda dest: shutil.copyfileobj(original, dest))
                     backed_up = True
-                    replace_session_entry(output, gpu_stage.name, "master.wav")
+                    split = worker_meta.pop("separated_audio", None)
+                    if split and (engine_mode != "ace_step_1_5" or not auto_split_stems or not isinstance(split, dict)):
+                        raise ValueError("Unexpected separated audio")
+                    if worker_meta.get("dry_vocal") and engine_mode not in ("openvoice_v2", "cosyvoice_2"):
+                        raise ValueError("Unexpected isolated vocal")
+                    if worker_meta.get("dry_vocal") or split:
+                        with open_session_file(output, gpu_stage.name, max_bytes=MAX_GPU_AUDIO_BYTES) as f:
+                            gpu_audio = f.read()
+                        buffers = _replace_dry(output, wb_result, blueprint, sample_rate, gpu_audio, split)
+                        # A partial channel rewrite must abort the entire stage.
+                        fallback_to_whitebox = False
+                        with remix_source(None,None):
+                            wb_result = render_blueprint_to_files(blueprint, out_root, sample_rate,
+                                                                  prefer_edge_tts, replacement=buffers)
+                        audio_info = validate_wav_file(out_root/"master.wav")
+                    else:
+                        wb_result["dry_digest"] = None
+                        replace_session_entry(output, gpu_stage.name, "master.wav")
                 except BaseException:
                     if backed_up:
                         try:
@@ -597,16 +976,21 @@ class AudioEngineRouter:
                         pass
                 return {
                     **wb_result,
-                    "engine": engine_mode,
-                    "requested_engine": engine_mode,
+                    "stems_split": bool(split),
+                    "engine": requested,
+                    "requested_engine": requested,
+                    "acoustic_sample_packs": samples,
+                    "neural_model_checkpoints": checkpoints(worker_meta.get("neural_model_checkpoints",[])),
                     "sample_rate": int(audio_info["sample_rate"]),
                     "duration_sec": float(audio_info["duration_sec"]),
                     "degraded_to_whitebox": False,
                     "whitebox_reference_wav": str(wb_backup),
                     "audio_info": audio_info,
-                    "worker_meta": gpu_res.get("worker_meta", {}),
+                    "worker_meta": {} if remote else gpu_res.get("worker_meta", {}),
                 }
-            except (urllib.error.URLError, TimeoutError, OSError, RuntimeError, ValueError) as exc:
+            except (urllib.error.URLError, TimeoutError, OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError) as exc:
+                if remote:
+                    raise RuntimeError("Remote GPU render or integrity check failed") from None
                 if not fallback_to_whitebox:
                     raise RuntimeError(f"Local GPU engine '{engine_mode}' unavailable: {exc}") from exc
                 return {

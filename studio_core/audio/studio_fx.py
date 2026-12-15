@@ -1,0 +1,89 @@
+"""Linked stereo detection and gain control."""
+import numpy as np
+from scipy import signal
+from .mix_math import _library, _stereo, stereo_filter
+
+
+def _rms_blocks(audio, sr, release):
+    # Smooth RMS in 5 ms blocks, then interpolate the detector voltage.
+    step = max(1, sr//200)
+    y = .5*(audio[:,0].astype(float,copy=False)+audio[:,1]) if audio.ndim == 2 else audio
+    rms = np.sqrt(np.add.reduceat(y*y,np.arange(0,len(y),step))/step)
+    a = np.exp(-step/(sr*release))
+    smooth = signal.lfilter([1-a],[1,-a],rms)
+    return smooth, step
+
+
+def envelope(audio, sr, release=.065):
+    smooth, step = _rms_blocks(audio, sr, release)
+    return np.interp(np.arange(len(audio)), np.arange(len(smooth))*step, smooth)
+
+
+def _apply_gain(x, blocks, step):
+    # The compressor and de-esser use a linked detector at 200 Hz.
+    # Interpolate gain at audio rate so block edges never click.
+    gain = np.pad(blocks, (0,1), mode="edge")
+    lib = _library() if _stereo(x) else None
+    if lib:
+        lib.mix_glue(x.ctypes.data, len(x), gain.ctypes.data, step)
+    else:
+        x *= np.interp(np.arange(len(x)), np.arange(len(gain))*step, gain)[:,None]
+
+
+def pocket_eq(x, sr, env, amount):
+    if env is None or not amount:
+        return x
+    band = signal.butter(1, [1200,3200], btype="bandpass",fs=sr,output="sos")
+    depth = (1-10**(-(1.5+2*amount)/20))*np.clip(env*18,0,1)
+    return x-stereo_filter(band,x)*depth[:,None]
+
+
+def process_strip(raw,sr,spec,kicks,pocket,bp=None):
+    from .offline_synth import apply_three_band_eq, apply_sidechain_ducking
+    ch = apply_three_band_eq(raw,sr,spec.eq_low_db,spec.eq_mid_db,spec.eq_high_db)
+    if spec.role in ("vocal","harmony") and sr > 12500 and spec.deesser_amount:
+        band = signal.butter(1,[5500,min(9000,sr*.46)],btype="bandpass",fs=sr,output="sos")
+        hiss = stereo_filter(band,ch)
+        rms, step = _rms_blocks(hiss,sr,.012)
+        _apply_gain(hiss, np.clip((rms-.006)*35,0,1)*spec.deesser_amount, step)
+        ch = ch-hiss
+    if spec.comp_amount:
+        rms, step = _rms_blocks(ch,sr,.045)
+        gain = (1+np.maximum(rms-.07,0)*7)**(-spec.comp_amount*.68)
+        if ch is raw:
+            ch = raw.copy()
+        _apply_gain(ch, gain, step)
+    if spec.role in ("chords","rhythm","arp"):
+        ch = pocket_eq(ch,sr,pocket,spec.vocal_pocket_duck)
+    from .automation import effects
+    ch = effects(ch,sr,bp,spec.name,spec.reverb_send,spec.reverb_predelay_ms)
+    if spec.role not in ("drums","perc") and spec.sidechain_duck > 0:
+        ch = apply_sidechain_ducking(ch,kicks,sr=sr,duck_amount=spec.sidechain_duck)
+    return ch
+
+
+def glue(x,sr,preset,reuse=False):
+    width,ratio = {"studio_warm":(1.06,.16), "airy_streaming":(1.15,.13),
+                   "punchy_band":(1.04,.09), "lofi_analog":(.91,.25)}[preset]
+    y = x if reuse else x.copy()
+    pole = np.exp(-2*np.pi*110/sr)
+    lib = _library() if _stereo(y) else None
+    step = sr//200
+    if lib:
+        blocks = np.empty((len(y)+step-1)//step)
+        lib.mix_width(y.ctypes.data,len(y),pole,width,blocks.ctypes.data,step)
+    else:
+        blocks = np.maximum.reduceat(abs(y.mean(axis=1)),np.arange(0,len(y),step))
+        side = (y[:,0]-y[:,1])*.5
+        delta = (width-1)*side - width*signal.lfilter([1-pole],[1,-pole],side)
+        y[:,0] += delta
+        y[:,1] -= delta
+    detector = signal.lfilter([.058],[1,-.942],blocks)
+    gain = np.pad((1+np.maximum(detector-.28,0)*1.8)**(-ratio),(0,1),mode="edge")
+    if lib:
+        lib.mix_glue(y.ctypes.data,len(y),gain.ctypes.data,step)
+    else:
+        y *= np.interp(np.arange(len(y)), np.arange(len(gain))*step, gain)[:,None]
+    if preset == "lofi_analog":
+        y = signal.lfilter([.65],[1,-.35],y,axis=0)
+    return y

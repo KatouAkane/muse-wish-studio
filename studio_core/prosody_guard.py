@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .models import LyricToken, SectionSpec
+from .models import LyricToken, SectionSpec, quarter_beats_per_bar, strong_beats
 
 try:
     from pypinyin import Style, pinyin as _pypinyin_fn
@@ -83,7 +83,34 @@ JA_KANJI_LEXICON: list[tuple[str, str]] = [
     ("走る", "はしる"), ("名前", "なまえ"), ("明日", "あした"), ("飛び込め", "とびこめ"),
     ("汗ばんだ", "あせばんだ"), ("揺れて", "ゆれて"), ("僕ら", "ぼくら"), ("声", "こえ"),
     ("越える", "こえる"), ("風", "かぜ"), ("海", "うみ"), ("君", "きみ"),
-    ("朝", "あさ"), ("灯", "あかり"), ("扉", "とびら"), ("鍵", "かぎ"),
+    ("朝", "あさ"), ("灯り", "あかり"), ("灯", "あかり"), ("扉", "とびら"), ("鍵", "かぎ"),
+    ("まくり上げ", "まくりあげ"), ("自販機", "じはんき"), ("指先", "ゆびさき"), ("温め", "あたため"),
+    ("雨上がり", "あめあがり"), ("押して", "おして"), ("歩く", "あるく"), ("半分", "はんぶん"),
+    ("流れる", "ながれる"), ("流れて", "ながれて"), ("古い", "ふるい"), ("映し出す", "うつしだす"),
+    ("一番星", "いちばんぼし"), ("本屋", "ほんや"), ("越し", "ごし"), ("並んだ", "ならんだ"),
+    ("伸びて", "のびて"), ("小銭", "こぜに"), ("静か", "しずか"), ("鳴って", "なって"),
+    ("鳴り", "なり"), ("隅っこ", "すみっこ"), ("小さく", "ちいさく"), ("丸", "まる"),
+    ("今夜", "こんや"), ("秘密", "ひみつ"), ("端", "はし"), ("遠く", "とおく"),
+    ("遠い", "とおい"), ("遠ざかる", "とおざかる"), ("灯台", "とうだい"), ("瞬く", "またたく"),
+    ("伝う", "つたう"), ("鼓動", "こどう"), ("速く", "はやく"), ("吸い込んだ", "すいこんだ"),
+    ("夜風", "よかぜ"), ("胸", "むね"), ("奥", "おく"), ("澄ませる", "すませる"),
+    ("次の", "つぎの"), ("電車", "でんしゃ"), ("曲がって", "まがって"), ("曲がり", "まがり"),
+    ("曲がる", "まがる"), ("前に", "まえに"), ("残った", "のこった"), ("信じて", "しんじて"),
+    ("行き先", "いきさき"), ("知らなくて", "しらなくて"), ("言えなかった", "いえなかった"),
+    ("想い", "おもい"), ("乗せて", "のせて"), ("歌う", "うたう"),
+    ("二時", "にじ"), ("過ぎて", "すぎて"), ("誰も", "だれも"), ("高架", "こうか"),
+    ("切り替わる", "きりかわる"), ("波音", "なみおと"), ("払う", "はらう"), ("霧", "きり"),
+    ("標識", "ひょうしき"), ("後ろ", "うしろ"), ("光", "ひかり"), ("最後", "さいご"),
+    ("夜明け", "よあけ"), ("滑り込む", "すべりこむ"), ("滑り込み", "すべりこみ"),
+    ("苔", "こけ"), ("石段", "いしだん"), ("刻まれた", "きざまれた"), ("文字", "もじ"),
+    ("回廊", "かいろう"), ("錆びた", "さびた"), ("回し", "まわし"), ("開ければ", "あければ"),
+    ("開けて", "あけて"), ("止まった", "とまった"), ("数え出す", "かぞえだす"),
+    ("剥がれて", "はがれて"), ("止め", "とめ"), ("摘んだ", "つんだ"), ("揺らす", "ゆらす"),
+    ("紙", "かみ"), ("黙って", "だまって"), ("結び直す", "むすびなおす"), ("巻いて", "まいて"),
+    ("曇った", "くもった"), ("描いた", "えがいた"), ("濡らす", "ぬらす"), ("春", "はる"),
+    ("墨", "すみ"), ("香り", "かおり"), ("揺れた", "ゆれた"), ("鐘", "かね"),
+    ("越えて", "こえて"), ("竹", "たけ"), ("渡る", "わたる"), ("微笑めば", "ほほえめば"),
+    ("溶ける", "とける"), ("面", "めん"),
 ]
 
 SMALL_Y_KANA = set("ゃゅょぁぃぅぇぉャュョァィゥェォ")
@@ -313,11 +340,11 @@ def _classify_english_stress_position(
     idx: int,
     group: list[LyricToken],
     beats_per_bar: int,
+    accents: tuple[float, ...],
 ) -> tuple[bool, str]:
     """Evaluates whether an English primary stressed syllable lands on a strong beat or syncopated accent."""
     beat_in_bar = tok.beat_start % beats_per_bar
-    strong_beats = (0.0, 2.0) if beats_per_bar >= 4 else (0.0,)
-    if any(abs(beat_in_bar - sb) < 0.20 for sb in strong_beats):
+    if any(abs(beat_in_bar - sb) < 0.20 for sb in accents):
         return True, "strong_beat"
 
     # Syncopated off-beat accent: 8th-note push (0.5 / 1.5 / 2.5 / 3.5) with agogic or tonic emphasis
@@ -349,12 +376,16 @@ def evaluate_and_align_section(
     beats_per_bar: int = 4,
     *,
     allow_synthetic_fill: bool = False,
+    time_sig: str | None = None,
 ) -> dict[str, Any]:
     """Aligns section lyrics to REAL melody MIDI notes and audits trilingual prosody rules.
 
     By default (`allow_synthetic_fill=False`), QA NEVER synthesizes dummy melody notes for phrases
     that lack real melody notes; missing phrase melodies are explicitly reported and fail alignment.
     """
+    if time_sig is not None:
+        beats_per_bar = quarter_beats_per_bar(time_sig)
+    accents = strong_beats(time_sig or ("3/4" if beats_per_bar == 3 else "4/4"))
     total_section_beats = float(section.bars * beats_per_bar)
     non_empty_lines = [ln for ln in (section.lyrics_lines or []) if str(ln).strip()]
 
@@ -429,6 +460,8 @@ def evaluate_and_align_section(
         if toks:
             line_pairs.append((line, toks))
 
+    from .readings import restore_edits
+    restore_edits(section, line_pairs)
     if not line_pairs:
         section.lyric_tokens = []
         hint = f"段落 '{section.id}' 歌词未解析出有效音节/Mora，无法完成词曲对位"
@@ -659,7 +692,8 @@ def evaluate_and_align_section(
                         )
 
             elif tok.lang == "ja":
-                if tok.duration_beats < 0.18:
+                count = len(split_japanese_morae(tok.phonetic_override)) if tok.phonetic_override else 1
+                if tok.duration_beats < 0.18 * max(1, count):
                     tok.prosody_ok = False
                     tok.issue_hint = f"日语 Mora『{tok.text}』时值过短({tok.duration_beats}拍)，存在挤字风险"
                     conflicts.append(
@@ -675,7 +709,7 @@ def evaluate_and_align_section(
 
             elif tok.lang == "en":
                 beat_in_bar = round(tok.beat_start % beats_per_bar, 3)
-                is_strong_beat = (abs(beat_in_bar - 0.0) < 0.2) or (abs(beat_in_bar - 2.0) < 0.2)
+                is_strong_beat = any(abs(beat_in_bar - sb) < 0.2 for sb in accents)
                 if tok.tone_or_stress == 0 and is_strong_beat and i + 1 < len(group) and group[i + 1].lang == "en":
                     nxt = group[i + 1]
                     if nxt.tone_or_stress == 2 and tok.midi_pitch > nxt.midi_pitch + 2:
@@ -696,7 +730,7 @@ def evaluate_and_align_section(
                             }
                         )
                 elif tok.tone_or_stress == 2:
-                    pos_ok, pos_kind = _classify_english_stress_position(tok, i, group, beats_per_bar)
+                    pos_ok, pos_kind = _classify_english_stress_position(tok, i, group, beats_per_bar, accents)
                     if not pos_ok:
                         tok.prosody_ok = False
                         tok.issue_hint = (
@@ -782,9 +816,10 @@ def auto_fix_section_prosody(
     key_root: str = "F",
     scale_mode: str = "major",
     language_mode: str = "zh",
+    time_sig: str = "4/4",
 ) -> dict[str, Any]:
     """Repairs tone inversions, Mora crowding, breath gaps, and English stress accents while staying in key."""
-    audit_before = evaluate_and_align_section(section, language_mode=language_mode)
+    audit_before = evaluate_and_align_section(section, language_mode=language_mode, time_sig=time_sig)
     if (
         audit_before["prosody_score"] >= 96.0
         and audit_before["conflict_count"] == 0
@@ -819,7 +854,8 @@ def auto_fix_section_prosody(
             cur.duration_beats = 0.25
 
     # Sync adjusted token pitches/durations back to underlying melody_notes matched by nearest beat
-    for tok in tokens:
+    phrase_width = section.bars * quarter_beats_per_bar(time_sig) / max(1, audit_before["total_phrase_count"])
+    for i, tok in enumerate(tokens):
         best_note = min(
             section.melody_notes,
             key=lambda n: abs(float(n.get("beat", 0.0)) - tok.beat_start),
@@ -828,7 +864,13 @@ def auto_fix_section_prosody(
         if best_note is not None and abs(float(best_note.get("beat", 0.0)) - tok.beat_start) < 0.45:
             best_note["pitch"] = tok.midi_pitch
             if tok.lang == "en" and tok.tone_or_stress == 2 and not tok.prosody_ok:
-                best_note["duration"] = round(max(float(best_note.get("duration", 0.5)), tok.duration_beats), 3)
+                # An agogic accent must not eat the next syllable or the phrase's breath.
+                end = (int((tok.beat_start + 0.001) / phrase_width) + 1) * phrase_width - 0.5
+                if i + 1 < len(tokens):
+                    end = min(end, tokens[i + 1].beat_start)
+                available = end - float(best_note.get("beat", 0.0))
+                if available >= 0.15:
+                    best_note["duration"] = round(min(available, tok.duration_beats), 3)
 
     # Trim phrase-end melody note duration if breath gap < 0.50 beat
     for b_issue in audit_before.get("breath_issues", []):
@@ -841,4 +883,4 @@ def auto_fix_section_prosody(
                 if nb <= tail_limit - 0.20:
                     n["duration"] = round(max(0.20, tail_limit - nb), 3)
 
-    return evaluate_and_align_section(section, language_mode=language_mode)
+    return evaluate_and_align_section(section, language_mode=language_mode, time_sig=time_sig)

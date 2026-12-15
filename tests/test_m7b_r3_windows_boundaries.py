@@ -9,9 +9,11 @@ import sys
 import tempfile
 import time
 import unittest
+from tests.parallel_suite import load_tests
 from pathlib import Path
 from unittest import mock
 
+from tests.lease_clock import age_leases
 from backend.project_store import ProjectStore, RevisionConflictError
 from studio_core.audio.engine_router import LocalGPUModelAdapter
 from studio_core.wish_composer import compose_wish_blueprint
@@ -95,7 +97,7 @@ class TestM7BR3WindowsBoundaries(unittest.TestCase):
 
     def test_stale_save_cannot_resurrect_deleted_project(self) -> None:
         store = ProjectStore(self.root / "projects")
-        bp = compose_wish_blueprint("站台长椅", genre_pack_id="indie_folk_ballad")
+        bp = compose_wish_blueprint("站台长椅", form_preset="sketch_45s", genre_pack_id="indie_folk_ballad")
         stale = store.create_project(bp, project_id="delete_me")
         self.assertTrue(store.delete_project(stale.project_id))
         with self.assertRaises((FileNotFoundError, RevisionConflictError)):
@@ -104,7 +106,7 @@ class TestM7BR3WindowsBoundaries(unittest.TestCase):
 
     def test_killing_supervisor_after_final_check_ends_worker_and_releases_same_lock(self) -> None:
         store = ProjectStore(self.root / "projects")
-        bp = compose_wish_blueprint("站台长椅", genre_pack_id="indie_folk_ballad")
+        bp = compose_wish_blueprint("站台长椅", form_preset="sketch_45s", genre_pack_id="indie_folk_ballad")
         project = store.create_project(bp, project_id="crash_job")
         project.blueprint.bpm = 96
         request = store._project_request("save", project, project=project.to_dict(), unlock=[])
@@ -134,14 +136,14 @@ class TestM7BR3WindowsBoundaries(unittest.TestCase):
         from studio_core.models import compute_blueprint_hash
 
         store = ProjectStore(self.root / "projects")
-        project = store.create_project(compose_wish_blueprint("车站候车室"), project_id="prep_lease")
+        project = store.create_project(compose_wish_blueprint("车站候车室", form_preset="sketch_45s"), project_id="prep_lease")
         prepare = store._project_request("prepare", project)
         old = store._submit(prepare)
         issued = time.monotonic()
         parallel = store._submit(store._project_request("prepare", project))
         self.assertGreater(parallel["epoch"], old["epoch"])
         self.assertLess(time.monotonic() - issued, 30)
-        time.sleep(max(0, 30.15 - (time.monotonic() - issued)))
+        age_leases(store, project.project_id)
         successor = store._submit(store._project_request("prepare", project))
         self.assertGreater(successor["epoch"], parallel["epoch"])
         current_hash = compute_blueprint_hash(project.blueprint)
