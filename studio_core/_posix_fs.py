@@ -1,5 +1,6 @@
 """Directory-relative project storage on POSIX."""
 
+import errno
 import fcntl
 import os
 import stat
@@ -25,7 +26,14 @@ class Directory:
                         os.mkdir(part, dir_fd=current.fd)
                     except FileExistsError:
                         pass
-                fd = os.open(part, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY, dir_fd=current.fd)
+                try:
+                    fd = os.open(part, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY, dir_fd=current.fd)
+                except OSError as exc:
+                    # Linux returns ENOTDIR for a symlink with O_DIRECTORY | O_NOFOLLOW;
+                    # other POSIX implementations use ELOOP. Never retry following it.
+                    if exc.errno in (errno.ENOTDIR, errno.ELOOP):
+                        raise ValueError("Expected a directory without symlinks") from exc
+                    raise
                 stack.callback(os.close, fd)
                 current = Directory(fd, current.ancestry)
             yield current
