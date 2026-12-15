@@ -1,0 +1,10 @@
+# Portable MuseWish Studio and Dot Gate (Python 3.12).
+# GPU model workers are provisioned separately via scripts/phase2_lock.json.
+fastapi
+uvicorn
+python-multipart
+numpy
+scipy
+soundfile
+pypinyin
+httpx
