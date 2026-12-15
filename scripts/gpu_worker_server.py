@@ -1182,6 +1182,37 @@ def fingerprint_models(root, engine, separated):
     return result
 
 
+def request_comfy_release() -> str:
+    """Best effort on a fixed local peer. No proxy, redirects or worker credentials."""
+    from http.client import HTTPConnection, HTTPException as ProtocolError
+
+    conn = HTTPConnection("127.0.0.1", 8188, timeout=0.6)
+    try:
+        conn.request("GET", "/queue", headers={"Accept": "application/json"})
+        response = conn.getresponse()
+        if response.status != 200:
+            return "unavailable"
+        payload = response.read(65537)
+        if len(payload) > 65536:
+            return "busy"
+        queue = json.loads(payload)
+        if not isinstance(queue, dict) or not all(
+                isinstance(queue.get(k), list) for k in ("queue_running", "queue_pending")):
+            return "unavailable"
+        if queue["queue_running"] or queue["queue_pending"]:
+            return "busy"
+        conn.request("POST", "/free", body=b'{"unload_models":true,"free_memory":true}',
+                     headers={"Content-Type": "application/json"})
+        status = conn.getresponse().status
+        if status == 409:
+            return "busy"
+        return "requested" if 200 <= status < 300 else "unavailable"
+    except (OSError, ProtocolError, ValueError, RecursionError):
+        return "unavailable"
+    finally:
+        conn.close()
+
+
 class SingleSlotGPUModelManager:
     """Manages 8GB VRAM mutual exclusion across ACE-Step 1.5, OpenVoice V2, and CosyVoice 2."""
 
@@ -1306,7 +1337,13 @@ class SingleSlotGPUModelManager:
         return evicted
 
     def free_vram(self) -> dict[str, Any]:
-        with self._lock:
+        # A courtesy call must never queue behind a long render and evict its result.
+        if not self._lock.acquire(blocking=False):
+            raise HTTPException(409, detail={"busy": True, "retryable": True})
+        try:
+            with self._jobs_lock:
+                if self._jobs:
+                    raise HTTPException(409, detail={"busy": True, "retryable": True})
             evicted = self._evict_unlocked()
             return {
                 "freed": True,
@@ -1315,6 +1352,8 @@ class SingleSlotGPUModelManager:
                 "idle_unload_sec": round(self.idle_unload_sec, 1),
                 **self.vram_telemetry(),
             }
+        finally:
+            self._lock.release()
 
     def set_idle_policy(self, idle_unload_sec: float) -> dict[str, Any]:
         with self._lock:
@@ -1363,6 +1402,10 @@ class SingleSlotGPUModelManager:
                 status_code=503,
                 detail=f"Model repository missing for '{engine_id}': run scripts/setup_phase2_gpu.bat first.",
             )
+        if self.device.startswith("cuda") and not os.environ.get("MUSEWISH_WORKER_TOKEN"):
+            capacity = self.vram_telemetry().get("vram_total_gb", 0)
+            if 0 < capacity <= 8.25 and request_comfy_release() == "busy":
+                raise HTTPException(409, detail={"code": "comfy_busy", "retryable": True})
         if self._active_runner is not None:
             self._evict_unlocked()
         self._active_runner = builder()
