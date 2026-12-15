@@ -19,12 +19,14 @@ def impacts(raw):
 
 def storyboard(bp, root=None, credential=None):
     beats, cuts, words, bars = [], [], [], []
+    sections = []
     unit = 60000 / bp.bpm
     ms = lambda q: round(q*unit)
     meter = bp.beats_per_bar()
     compound = bp.time_sig == "6/8"
     cursor = 0
     for sec in bp.sections:
+        first_beat = len(beats)
         end = cursor + sec.bars*meter
         cuts.append(dict(id=sec.id, start_ms=ms(cursor), end_ms=ms(end), energy=sec.energy,
                          motion="快切" if sec.energy >= .72 else "慢推" if sec.energy >= .42 else "呼吸定格"))
@@ -35,6 +37,9 @@ def storyboard(bp, root=None, credential=None):
             for i in range(6 if compound else meter):
                 accent = "strong" if not i else "secondary" if (compound and i==3 or meter==4 and i==2) else "weak"
                 beats.append(dict(bar=len(bars), beat=i+1, ms=ms(pos+i/(2 if compound else 1)), accent=accent))
+        # Keep the legacy flat arrays and expose the same beat heads by section.
+        sections.append(dict(id=sec.id, bars=sec.bars, beats=beats[first_beat:],
+                             lyrics_lines=list(sec.lyrics_lines)))
         from ..readings import phonetics
         from ..prosody_guard import tokenize_multilingual_line
         line_ids=[]
@@ -63,5 +68,5 @@ def storyboard(bp, root=None, credential=None):
     for cut in cuts:
         cut["climax"] = cut["energy"] == max(c["energy"] for c in cuts)
     return dict(schema="MuseWish/beat-grid/1", title=bp.title, key=bp.key_root+" "+bp.scale_mode,
-                bpm=bp.bpm, time_sig=bp.time_sig, bars=bars, beats=beats, section_cuts=cuts,
+                bpm=bp.bpm, time_sig=bp.time_sig, sections=sections, bars=bars, beats=beats, section_cuts=cuts,
                 impact_peaks_ms=sorted(peaks), words=words, duration_ms=ms(cursor))
