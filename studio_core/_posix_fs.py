@@ -31,9 +31,14 @@ class Directory:
                 except OSError as exc:
                     # Linux returns ENOTDIR for a symlink with O_DIRECTORY | O_NOFOLLOW;
                     # other POSIX implementations use ELOOP. Never retry following it.
-                    if exc.errno in (errno.ENOTDIR, errno.ELOOP):
-                        raise ValueError("Expected a directory without symlinks") from exc
-                    raise
+                    # _verify_tree needs the original ENOTDIR for regular file leaves.
+                    if exc.errno == errno.ENOTDIR:
+                        info = os.stat(part, dir_fd=current.fd, follow_symlinks=False)
+                        if not stat.S_ISLNK(info.st_mode):
+                            raise
+                    elif exc.errno != errno.ELOOP:
+                        raise
+                    raise ValueError("Directory symlink blocked") from exc
                 stack.callback(os.close, fd)
                 current = Directory(fd, current.ancestry)
             yield current
