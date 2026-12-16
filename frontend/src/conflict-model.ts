@@ -493,7 +493,7 @@ export function _recomputeConflictFlags(conflict:ConflictModel):void {
   }
 
 export function _buildResolvedSubmission(conflict:ConflictModel) {
-    const outPatch:WireRecord = {};
+    const outPatch:WireRecord & {section_locks?:Record<string,boolean>} = {};
     const remoteProject = conflict.serverProject;
     const remoteBp = _getBlueprintForVariant(remoteProject, conflict.expectedVariant);
 
