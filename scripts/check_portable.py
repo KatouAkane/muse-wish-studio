@@ -204,9 +204,10 @@ def main(argv: list[str] | None = None) -> int:
             env=env,
         )
 
-        print("[G3] Baseline offline remix benchmark (fader and automation, 24 trials each)", flush=True)
+        print("[G3] Paired pinned G1 remix verification (fader and automation, 24 trials each)", flush=True)
         _run_checked(
-            [sys.executable, "-B", str(PROJECT_ROOT / "scripts" / "benchmark_remix.py"), "--runs", "24", "--both"],
+            [sys.executable, "-B", str(PROJECT_ROOT / "scripts" / "benchmark_remix.py"),
+             "--runs", "24", "--both", "--verify-g1", "--profile-hot"],
             cwd=tmp_path,
             env=env,
         )
