@@ -1,5 +1,14 @@
 /** Typed lookup for the stable IDs in frontend/index.html. */
 interface StudioElementTags {
+  "wish-vocal": "select";
+  "wish-ambience": "select";
+  "wish-form-preset": "select";
+  "wish-target-duration": "input";
+  "wish-auto-render": "input";
+  "use-byok": "input";
+  "wish-time-sig": "select";
+  "lyrics-draft": "textarea";
+  "persona-name-input": "input";
   "gpu_url": "input";
   "gpu_token": "input";
   "llm_url": "input";
