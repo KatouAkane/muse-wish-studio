@@ -11,7 +11,9 @@
   "scripts": {
     "build": "node scripts/build-ui.mjs",
     "start": "node server/index.mjs",
-    "test": "node tests/smoke_mcp.mjs"
+    "test": "node tests/smoke_mcp.mjs",
+    "build:studio": "node scripts/build-studio.mjs",
+    "check:frontends": "node scripts/check-frontends.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^1.0.1",
