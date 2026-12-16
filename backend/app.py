@@ -338,7 +338,7 @@ def _render_and_attach(
                       credential.get("master_preset") != bp_snapshot.master_preset or
                       credential.get("switches") != [[t.mute,t.solo] for t in bp_snapshot.tracks_mix]))
     # A fresh Core 1 request must never inherit a previous neural generation.
-    from studio_core.audio.live_recorder import pending
+    from studio_core.audio.live_recorder import _RetainedHarmonyWitness, pending
     edit = pending.get()
     if (credential or {}).get("performance") and not edit and not repaint_section_id:
         if engine_mode == credential["engine_mode"] and (not voice_id or voice_id == credential.get("voice_id")):
@@ -347,6 +347,16 @@ def _render_and_attach(
     remix_root = source if edit or reuse_gpu or (credential or {}).get("engine_mode") == "symbolic_whitebox" else None
     dry_run = None
     edit_proof = edit.get("ownership") if edit else None
+    harmony_witness = edit.get("retained_harmony") if edit else None
+    if harmony_witness is not None and (
+        type(harmony_witness) is not _RetainedHarmonyWitness
+        or harmony_witness.ownership is not edit_proof or edit_proof is None
+        or edit_proof.track != "harmony" or edit.get("track") != "harmony"
+        or engine_mode != "symbolic_whitebox" or remix_revision is None
+        or prefer_edge_tts or wide_chord_pocket or bp_snapshot.game_loop_mode
+        or any(section.locked for section in bp_snapshot.sections)
+    ):
+        raise ValueError("Invalid trusted retained Harmony stage")
     owned_alias = (not edit and remix_root is not None and engine_mode == "symbolic_whitebox"
                    and credential.get("engine_mode") == "symbolic_whitebox"
                    and "dry_owner_schema" in credential and not bp_snapshot.game_loop_mode and not repaint_section_id)
@@ -459,6 +469,18 @@ def _render_and_attach(
                     raise ValueError("Wide vocal pocket changed unrelated audio")
                 if before["chords"]["sha256"] == after["chords"]["sha256"]:
                     raise ValueError("Wide vocal pocket would not change the chord stem")
+            if harmony_witness is not None:
+                before, after = credential["stems"], audio_cred["stems"]
+                if (
+                    not remixed or audio_cred.get("dry_generation") != gen_id
+                    or audio_cred.get("dry_digest") == credential["dry_digest"]
+                    or before.keys() != after.keys() or "harmony" not in before or "vocal" not in before
+                    or any(rec["sha256"] != after[name]["sha256"]
+                           for name, rec in before.items() if name != "harmony")
+                    or before["harmony"]["sha256"] == after["harmony"]["sha256"]
+                    or credential["master"]["sha256"] == audio_cred["master"]["sha256"]
+                ):
+                    raise ValueError("Retained Harmony stage changed unrelated audio or made no wet edit")
             run_qa = run_qa or remixed
             if run_qa:
                 job_progress.report(0.93, "正在执行音频门禁")
