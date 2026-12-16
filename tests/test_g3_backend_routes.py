@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from fastapi import routing as fastapi_routing
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from starlette.routing import Mount
@@ -118,7 +119,11 @@ class BackendRouteContractTests(unittest.TestCase):
     def test_g1_method_order_name_status_and_sync_contract(self):
         app = self.build_app()
         with TestClient(app) as client:
-            routes = [r for r in app.routes if isinstance(r, APIRoute)]
+            # FastAPI 0.137+ preserves included routers instead of flattening app.routes.
+            # Use its effective view without changing the G1 route fixture or the app.
+            expand = getattr(fastapi_routing, "iter_route_contexts", None)
+            candidates = expand(app.routes) if callable(expand) else app.routes
+            routes = [r for r in candidates if isinstance(getattr(r, "original_route", r), APIRoute)]
             got = [
                 f"{method} {route.path} {route.status_code or 200} {route.name} "
                 + ("async" if inspect.iscoroutinefunction(route.endpoint) else "sync")
@@ -126,7 +131,7 @@ class BackendRouteContractTests(unittest.TestCase):
             ]
             self.assertEqual(got, EXPECTED_ROUTES)
             self.assertEqual(
-                [r.path for r in routes if isinstance(r, BudgetedUploadRoute)],
+                [r.path for r in routes if isinstance(getattr(r, "original_route", r), BudgetedUploadRoute)],
                 ["/api/voices", "/api/hum-to-song", "/api/style/learn"],
             )
             guards = {
