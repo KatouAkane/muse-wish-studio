@@ -34,7 +34,4 @@ jobs:
           node-version: "22"
       - run: python3 -m pip install --upgrade pip fastapi uvicorn python-multipart numpy scipy soundfile pypinyin httpx
       - run: npm ci --prefix plugin
-      - name: Preview G3 studio bundle
-        if: github.event_name == 'push' && github.ref == 'refs/heads/dot/g3-muse-m0'
-        run: node plugin/scripts/build-studio.mjs --preview
       - run: python3 -B scripts/check_portable.py
