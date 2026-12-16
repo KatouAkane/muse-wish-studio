@@ -424,12 +424,20 @@ export async function handleOpenProjectJsonTab() {
   const uri = state.snapshot?.active_project?.project_file_uri;
   if (!uri) return;
   try {
-    const res = await app.request(
+    // Preserve the existing vendor extension without widening the SDK's standard request surface.
+    const resultSchema = z.object({ isError: z.boolean().optional() }).passthrough();
+    const hostPane = app as unknown as {
+      request(
+        request: { method: 'com.google.antigravity/toggle-aux-pane'; params: { tabType: 'fileView'; uri: string } },
+        schema: typeof resultSchema,
+      ): Promise<z.infer<typeof resultSchema>>;
+    };
+    const res = await hostPane.request(
       {
         method: 'com.google.antigravity/toggle-aux-pane',
         params: { tabType: 'fileView', uri },
       },
-      z.object({ isError: z.boolean().optional() }).passthrough()
+      resultSchema
     );
     if (res?.isError) {
       showToast('当前视图不支持侧栏文件标签，可在工作区直接查看 project.json', 'err');
@@ -438,4 +446,3 @@ export async function handleOpenProjectJsonTab() {
     showToast('宿主未启用侧栏文件视图扩展', 'err');
   }
 }
-
