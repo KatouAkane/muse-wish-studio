@@ -1,6 +1,6 @@
 import type { StudioRuntime } from '../runtime.js';
 import type { InteractionPorts, RollMetrics } from './ports.js';
-import type { StudioRequest, WireRecord } from '../types.js';
+import type { Section, StudioRequest, WireRecord } from '../types.js';
 
 export function installTools(scope: StudioRuntime): Pick<InteractionPorts, "runJob" | "optionsFor" | "chordColors" | "editToken" | "editFx" | "drawVelocity" | "setupStudioTools"> {
   const { global, state, synth, PIANO_KEY_W } = scope;
@@ -177,7 +177,7 @@ export function installTools(scope: StudioRuntime): Pick<InteractionPorts, "runJ
       }
     }
   }
-  async function showRhymes(sec: WireRecord,tok: WireRecord,target: Element | null | undefined) {
+  async function showRhymes(sec: Section,tok: WireRecord,target: Element | null | undefined) {
     const where=tokenLocation(sec,tok);
     if(!where||!target)return;
     const {lineIndex,line,left,right,index}=where, word=line.slice(left,right);
@@ -348,9 +348,9 @@ export function installTools(scope: StudioRuntime): Pick<InteractionPorts, "runJ
     drawVelocity(m,global.devicePixelRatio||1);
   }
   function bindLanes(){
-    byId("lane-tools")?.querySelectorAll?.("[data-lane]")?.forEach(btn=>btn?.addEventListener?.("click",()=>{
+    byId("lane-tools")?.querySelectorAll?.<HTMLButtonElement>("[data-lane]")?.forEach(btn=>btn?.addEventListener?.("click",()=>{
       laneMode=btn?.dataset?.lane;
-      byId("lane-tools")?.querySelectorAll?.("[data-lane]")?.forEach(b=>b?.setAttribute?.("aria-pressed",String(b===btn)));
+      byId("lane-tools")?.querySelectorAll?.<HTMLButtonElement>("[data-lane]")?.forEach(b=>b?.setAttribute?.("aria-pressed",String(b===btn)));
       drawPianoRoll();
     }));
     byId("lane-master")?.addEventListener?.("change",drawPianoRoll);
@@ -360,7 +360,7 @@ export function installTools(scope: StudioRuntime): Pick<InteractionPorts, "runJ
       const {bp,name}=laneInfo(m);
       if(bp.automation_lanes?.[name]){delete bp.automation_lanes[name];saveEnvelope();}
     });
-    for(const event of ["contextmenu","dblclick"])byId("velocity-lane")?.addEventListener?.(event,e=>{
+    for(const event of ["contextmenu","dblclick"] as const)byId("velocity-lane")?.addEventListener?.(event,e=>{
       if(laneMode!=="velocity"){e.preventDefault();editEnvelope(e,true);}
     });
   }
