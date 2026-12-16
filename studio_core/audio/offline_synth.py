@@ -1114,9 +1114,17 @@ def true_peak_4x(stereo: np.ndarray) -> float:
     def peak(pos):
         start = max(0, pos - 10)
         end = min(len(stereo), pos + size)
-        raw = signal.upfirdn(_PEAK_FIR, stereo[start:end + 10], up=4, axis=0)
         offset = 40 + 4 * (pos - start)
-        samples = raw[offset:offset + 4 * (end - pos)]
+        stop = offset + 4 * (end - pos)
+        if stereo.ndim == 2 and stereo.shape[1] == 2 and stereo.dtype == np.float64:
+            # Contiguous channel samples avoid strided FIR output; preserve
+            # the exact taps, per-lane summation and block padding.
+            channels = np.ascontiguousarray(stereo[start:end + 10].T)
+            raw = signal.upfirdn(_PEAK_FIR, channels, up=4, axis=-1)
+            samples = raw[:, offset:stop]
+        else:
+            raw = signal.upfirdn(_PEAK_FIR, stereo[start:end + 10], up=4, axis=0)
+            samples = raw[offset:stop]
         return max(float(samples.max()), -float(samples.min()))
     if len(stereo) <= size:
         return peak(0)
