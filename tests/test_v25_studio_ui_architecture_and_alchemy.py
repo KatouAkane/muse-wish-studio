@@ -29,6 +29,11 @@ class StudioContracts(unittest.TestCase):
     def test_responsive_controls_and_local_assets(self):
         html, css, js = ((ROOT / "frontend" / f).read_text(encoding="utf8")
                          for f in ("index.html", "styles.css", "studio.js"))
+        # The deferred classic asset is the single runtime entry at its existing URL.
+        studio_scripts = re.findall(r'<script\b[^>]*\bsrc="/studio\.js(?:\?[^"]*)?"[^>]*>', html)
+        self.assertEqual(len(studio_scripts), 1)
+        self.assertRegex(studio_scripts[0], r"\bdefer\b")
+        self.assertIn("?v=", studio_scripts[0])
         ids = re.findall(r'\bid="([^"]+)"', html)
         self.assertEqual(len(set(ids)), len(ids))
         for name in ("dock-splitter", "mixer-splitter", "cancel-job", "job-progress", "transport-seek",
@@ -42,7 +47,7 @@ class StudioContracts(unittest.TestCase):
         self.assertRegex(css, r"\.daw-shell\s*\{[^}]*display:\s*flex")
         self.assertIn("min-width:720px", css)
         self.assertIn("max-width:1120px", css)
-        self.assertIn('typeof global.EventSource === "function"', js)
+        self.assertRegex(js, r'typeof\s+\w+\.EventSource\s*===\s*"function"')
 
     def test_node_vm_compound_transport_and_409_replay(self):
         script = r"""
@@ -72,8 +77,60 @@ assert.deepEqual(hits,['rim']);
 assert.deepEqual(tones,[[67,.4375]]);
 assert.equal(synth._playheadBeat,3.125);
 synth.stop();
-vm.runInContext(fs.readFileSync('frontend/studio.js','utf8').replace('global.__museStore = museStore;',
-  'global.testMerge = _buildConflictModel;'),env);
+const bootHandlers = [];
+env.document.addEventListener = (type, handler) => { if (type === 'DOMContentLoaded') bootHandlers.push(handler); };
+vm.runInContext(fs.readFileSync('frontend/studio.js','utf8'),env);
+assert.equal(bootHandlers.length, 1);
+const bootCode = Function.prototype.toString.call(bootHandlers[0]);
+const bootOrder = [
+  /\bbindAllEvents\d*\(/, /\bMusePerformance\b[^;]*\bbind\b/, /\bMuseMV\b[^;]*\bbind\b/,
+  /\bsetupXyPadEvents\d*\(/, /\bsetupPianoRollEvents\d*\(/, /\brenderAll\d*\(/,
+  /\bstartVisualAnimationLoop\d*\(/, /\binitLiveCoPilotStream\d*\(/, /\brefreshBootstrap\d*\(/,
+];
+let remainingBootCode = bootCode;
+for (const marker of bootOrder) {
+  const match = marker.exec(remainingBootCode);
+  assert.ok(match, 'missing or reordered DOM startup operation: ' + marker);
+  remainingBootCode = remainingBootCode.slice(match.index + match[0].length);
+}
+const expectedStoreKeys = [
+  "version","seek","redo","state","synth",
+  "i18n","getState","subscribe","setUiLang","selectTab",
+  "selectSection","selectProject","submitWish","switchVariant","auditionVariant",
+  "toggleSectionLock","rewishSection","rerollTrack","directorCall","undoLastCopilotEdit",
+  "toggleWishDock","setAutoAudition","runProsodyFix","syncPatternDsl","updateMixTrack",
+  "scheduleBlueprintSave","flushBlueprintSave","getPendingSaveState","discardPendingEdits","inspectSaveConflict",
+  "setConflictChoice","setAllConflictChoices","resolveSaveConflict","discardConflictAndReload","openConflictModal",
+  "closeConflictModal","renderAudio","exportBundle","play","stop",
+  "previewChord","previewNote","previewDrum","freeGpuVram","setGpuIdlePolicy",
+  "getInstrumentCatalog","refreshBootstrap"
+];
+assert.deepEqual(Object.keys(env.__museStore), expectedStoreKeys);
+assert.equal(env.__museStore.version, '2.5.0');
+assert.equal(env.__museStore.getState().currentProject.project_id, '__sandbox__');
+
+// Exercise the public transport with a synthetic WebAudio tick: no real audio or fetch.
+const store=env.__museStore;
+const timecode={textContent:''};
+env.document.getElementById=(id)=>id==='transport-timecode'?timecode:null;
+env.document.querySelectorAll=()=>[];
+store.state.activeTab='structure';
+store.state.transport.playSource='synth';
+store.synth.play=(_bp, opts)=>opts.onTick({sectionId:'verse_1',globalBeat:3.75,totalBeats:24,
+  sectionBeat:3.75,barInSection:1,stepInBar:3});
+for (const [signature, expected] of [['6/8','02:2:2'], ['3/4','02:1:4'], ['4/4','01:4:4']]) {
+  store.state.currentProject.blueprint.time_sig=signature;
+  store.play(null,0);
+  assert.equal(timecode.textContent,expected);
+}
+
+// Probe the exact conflict implementation used by the browser bundle, not its formatting.
+const {buildSync}=require('./plugin/node_modules/esbuild');
+const fixture=buildSync({entryPoints:['frontend/src/conflict-model.ts'],bundle:true,platform:'node',format:'cjs',write:false,logLevel:'silent'}).outputFiles[0].text;
+const probe={exports:{}};
+vm.runInNewContext(fixture,{module:probe,exports:probe.exports});
+const testMerge=probe.exports._buildConflictModel;
+assert.equal(typeof testMerge, 'function');
 const clone=value=>JSON.parse(JSON.stringify(value));
 const project={project_id:'demo',revision:1,active_variant:'A',blueprint:bp};
 const server=clone(project);
@@ -85,7 +142,7 @@ const edited=clone(sec);
 edited.key_offset_semitones=2;
 edited.track_notes.flute[0].pitch=69;
 edited.drum_fill_grid.rim=[0,0,1];
-const merge=()=>env.testMerge({pid:'demo',expectedVariant:'A',baseRev:1,baseSnapshot:project,
+const merge=()=>testMerge({pid:'demo',expectedVariant:'A',baseRev:1,baseSnapshot:project,
   pendingPatch:{sections:[edited],cover_strength:.7,form_preset:'epic_5m30s'},serverResponse:{project:server}});
 const plan=merge();
 assert.equal(plan.hasSameFieldConflicts,false);
