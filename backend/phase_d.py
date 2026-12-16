@@ -8,7 +8,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from studio_core import character
@@ -34,6 +34,14 @@ class WidePocket(BaseModel):
     model_config = ConfigDict(extra="forbid")
     revision: int = Field(ge=1, strict=True)
     confirm_apply: StrictBool
+
+
+class RetainedHarmony(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: int = Field(ge=1, strict=True)
+    confirm_apply: StrictBool
+    section_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$")
+    take_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class Voice(BaseModel):
@@ -194,6 +202,53 @@ def register(app,store,router,snapshot,render,view,sem,local,temp):
             except (ValueError, OSError, RuntimeError) as exc:
                 raise HTTPException(409, "未提交宽频避让：当前干声校验失败或和弦音轨未改变") from exc
             return dict(view(pid), qa_report=qa, pocket_profile=WIDE_CHORD_POCKET_SIGNATURE)
+
+    @api.post(path+"/retained-harmony")
+    async def retained_harmony(pid: str, request: Request):
+        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+            raise HTTPException(415, "Expected a small JSON confirmation")
+        raw = bytearray()
+        async for block in request.stream():
+            if len(raw)+len(block) > 1024:
+                raise HTTPException(413, "Harmony confirmation exceeds its size limit")
+            raw.extend(block)
+        try:
+            q = RetainedHarmony.model_validate_json(raw)
+        except ValidationError:
+            raise HTTPException(422, "Invalid Harmony confirmation or retained take digest") from None
+        if q.confirm_apply is not True:
+            raise HTTPException(400, "Confirm this retained Harmony edit explicitly")
+
+        def apply_note():
+            from studio_core.audio.remix import mix_signatures
+
+            if not sem.acquire(blocking=False):
+                raise HTTPException(503, "No local DSP slot is available for Harmony")
+            try:
+                p, c, _ = source(pid, q.revision)
+                if (c.get("engine_mode") != "symbolic_whitebox" or c.get("prefer_edge_tts") is not False
+                        or p.blueprint.game_loop_mode or p.blueprint.vocal_gender == "instrumental"
+                        or c.get("mix_signatures") != mix_signatures(p.blueprint)
+                        or c.get("master_automation") != p.blueprint.automation_lanes.get("master", {})
+                        or c.get("master_preset") != p.blueprint.master_preset
+                        or c.get("switches") != [[t.mute, t.solo] for t in p.blueprint.tracks_mix]):
+                    raise HTTPException(409, "Harmony needs the current local legacy-mix audio")
+                edit = live._prepare_retained_harmony(store, p, c, q.section_id, q.take_sha256)
+                token = live.pending.set(edit)
+                try:
+                    _, qa, _ = render(store, router, p, "symbolic_whitebox", c["sample_rate"],
+                                      False, False, True, remix_revision=q.revision)
+                finally:
+                    live.pending.reset(token)
+                return dict(view(pid), qa_report=qa, harmony_profile="retained-single-note/1")
+            except RevisionConflictError as exc:
+                raise HTTPException(409, "The project changed before Harmony could be committed") from exc
+            except (KeyError, OSError, RuntimeError, TypeError, ValueError):
+                raise HTTPException(409, "Harmony was not committed: check the score, owned take, current mix and edit budget") from None
+            finally:
+                sem.release()
+
+        return await run_in_threadpool(apply_note)
 
     @api.post(path+"/convert-recording")
     def convert(pid:str,q:Voice):
