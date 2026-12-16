@@ -60,6 +60,199 @@
     return impulse;
   }
 
+  const LOCAL_USER_SAMPLES = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+  const USER_DRUM_KEYS = new Map([["kick", 36], ["snare", 38], ["clap", 39], ["chh", 42],
+    ["ohh", 46], ["tom", 45], ["rim", 37], ["crash", 49]]);
+  const MAX_USER_WAV = 44 + 96000 * 8 * 2;
+  const MAX_USER_DECODED_BYTES = 16 * 1024 * 1024;
+
+  function headerNumber(headers, name, min, max) {
+    const text = headers.get(name);
+    if (text === null || !/^(0|[1-9][0-9]{0,7})$/.test(text)) return NaN;
+    const number = Number(text);
+    return number >= min && number <= max ? number : NaN;
+  }
+
+  async function readUserWav(response, size) {
+    const reader = response.body?.getReader?.();
+    if (!reader) throw new Error("Bounded local audio streaming is unavailable");
+    const out = new Uint8Array(size);
+    let offset = 0;
+    try {
+      for (;;) {
+        const part = await reader.read();
+        if (part.done) break;
+        if (!part.value?.byteLength || offset + part.value.byteLength > size) {
+          throw new Error("Unexpected local audio byte count");
+        }
+        out.set(part.value, offset);
+        offset += part.value.byteLength;
+      }
+      if (offset !== size) throw new Error("Incomplete local audio");
+      return out.buffer;
+    } finally {
+      try { await reader.cancel(); } catch {}
+      reader.releaseLock();
+    }
+  }
+
+  function isUserPcm16(raw, rate, frames) {
+    const v = new DataView(raw);
+    return raw.byteLength === 44 + frames * 2 && v.getUint32(0) === 0x52494646 &&
+      v.getUint32(4, true) === raw.byteLength - 8 && v.getUint32(8) === 0x57415645 &&
+      v.getUint32(12) === 0x666d7420 && v.getUint32(16, true) === 16 &&
+      v.getUint16(20, true) === 1 && v.getUint16(22, true) === 1 &&
+      v.getUint32(24, true) === rate && v.getUint32(28, true) === rate * 2 &&
+      v.getUint16(32, true) === 2 && v.getUint16(34, true) === 16 &&
+      v.getUint32(36) === 0x64617461 && v.getUint32(40, true) === frames * 2;
+  }
+
+  class UserRegionWarmCache {
+    constructor() {
+      this.active = new Set();
+      this.reset();
+    }
+
+    reset(ctx = null) {
+      for (const token of this.active) token.abort();
+      this.state = {ctx, counters: new WeakMap(), queries: new Map(), audio: new Map(), queue: [],
+        unavailable: new Set(), spent: 0, bytes: 0};
+    }
+
+    lookup(bus, instrument, key, velocity) {
+      const state = this.state;
+      if (!state.ctx || state.unavailable.has(instrument) || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(instrument) ||
+          !Number.isInteger(key) || key < 0 || key > 127 ||
+          !Number.isInteger(velocity) || velocity < 1 || velocity > 127) return null;
+      const counterKey = instrument + ":" + key;
+      const address = counterKey + ":" + velocity;
+      let query = state.queries.get(address);
+      if (!query) {
+        if (state.queries.size >= 96) return null;
+        query = {period: 0, pending: new Set(), missing: new Set()};
+        state.queries.set(address, query);
+      }
+      let counters = state.counters.get(bus);
+      if (!counters) {
+        counters = new Map();
+        state.counters.set(bus, counters);
+      }
+      const rr = counters.get(counterKey) || 0;
+      if (rr > 65535) return null;
+      counters.set(counterKey, rr + 1);
+      const phase = query.period ? rr % query.period : -1;
+      const cacheKey = address + ":" + phase;
+      const row = state.audio.get(cacheKey);
+      if (row) {
+        state.audio.delete(cacheKey);
+        state.audio.set(cacheKey, row);
+        return row;
+      }
+      if (!query.pending.has(phase) && !query.missing.has(phase) &&
+          state.spent < 48 && state.queue.length < 8) {
+        query.pending.add(phase);
+        state.queue.push({instrument, key, velocity, rr, phase, address, query});
+        void Promise.resolve().then(() => this.pump(state));
+      }
+      return null;
+    }
+
+    pump(state) {
+      if (state !== this.state) return;
+      while (this.active.size < 2 && state.queue.length && state.spent < 48) {
+        const job = state.queue.shift();
+        if (state.unavailable.has(job.instrument)) {
+          job.query.pending.delete(job.phase);
+          continue;
+        }
+        state.spent++;
+        const cancel = new global.AbortController();
+        this.active.add(cancel);
+        void this.load(state, job, cancel);
+      }
+    }
+
+    async load(state, job, cancel) {
+      const timer = global.setTimeout(() => cancel.abort(), 3000);
+      const {instrument, key, velocity, rr, phase, address, query} = job;
+      try {
+        const url = "/api/samples/user-region?instrument=" + encodeURIComponent(instrument) +
+          "&key=" + key + "&velocity=" + velocity + "&rr=" + rr;
+        const response = await global.fetch(url, {
+          cache: "no-store", mode: "same-origin", credentials: "same-origin", redirect: "error",
+          headers: {"X-MuseWish-User-Sample": "1"}, signal: cancel.signal,
+        });
+        const period = headerNumber(response.headers, "X-MuseWish-Period", 0, 64);
+        if (!Number.isInteger(period) || state !== this.state || cancel.signal.aborted) return;
+        if (!period) {
+          if (response.status === 404) state.unavailable.add(instrument);
+          return;
+        }
+        // A changed manifest must not mix round-robin partitions within one play.
+        if (query.period && query.period !== period) {
+          for (const [id, entry] of state.audio) {
+            if (!id.startsWith(address + ":")) continue;
+            state.bytes -= entry.bytes;
+            state.audio.delete(id);
+          }
+          query.missing.clear();
+        }
+        query.period = period;
+        const slot = rr % period;
+        if (response.status === 404) {
+          query.missing.add(slot);
+          return;
+        }
+        if (!response.ok || response.headers.get("content-type")?.split(";")[0] !== "audio/wav") return;
+        const size = headerNumber(response.headers, "content-length", 60, MAX_USER_WAV);
+        const rate = headerNumber(response.headers, "X-MuseWish-Rate", 8000, 96000);
+        const frames = headerNumber(response.headers, "X-MuseWish-Frames", 8, 96000 * 8);
+        const center = headerNumber(response.headers, "X-MuseWish-Center", 0, 127);
+        const start = headerNumber(response.headers, "X-MuseWish-Loop-Start", 0, frames);
+        const end = headerNumber(response.headers, "X-MuseWish-Loop-End", 0, frames);
+        if (![size, rate, frames, center, start, end].every(Number.isInteger) ||
+            frames > rate * 8 || size !== 44 + frames * 2 || (end ? start + 8 >= end : start !== 0)) return;
+        const wav = await readUserWav(response, size);
+        if (state !== this.state || cancel.signal.aborted || !isUserPcm16(wav, rate, frames)) return;
+        const audio = await state.ctx.decodeAudioData(wav);
+        if (state !== this.state || cancel.signal.aborted || query.period !== period ||
+            audio.numberOfChannels !== 1 || audio.sampleRate !== state.ctx.sampleRate ||
+            !Number.isInteger(audio.length) || audio.length < 1 || audio.length > audio.sampleRate * 8 ||
+            Math.abs(audio.length - frames * audio.sampleRate / rate) > 1) return;
+
+        let loopStart = 0, loopEnd = 0;
+        if (end) {
+          const scale = audio.sampleRate / rate;
+          const from = Math.round(start * scale), to = Math.round(end * scale);
+          if (from < 0 || to > audio.length || to - from < 4) return;
+          const fade = Math.min(Math.round(320 * scale), Math.floor((to - from) / 4));
+          const pcm = audio.getChannelData(0);
+          for (let i = 0; i < fade; i++) pcm[to - fade + i] += (pcm[from + i] - pcm[to - fade + i]) * i / fade;
+          loopStart = (from + fade) / audio.sampleRate;
+          loopEnd = to / audio.sampleRate;
+        }
+        const bytes = audio.length * 4;
+        const id = address + ":" + slot;
+        state.bytes -= state.audio.get(id)?.bytes || 0;
+        state.audio.delete(id);
+        state.audio.set(id, {audio, center, loopStart, loopEnd, bytes});
+        state.bytes += bytes;
+        while (state.bytes > MAX_USER_DECODED_BYTES || state.audio.size > 24) {
+          const old = state.audio.keys().next().value;
+          state.bytes -= state.audio.get(old).bytes;
+          state.audio.delete(old);
+        }
+      } catch {
+        // No late-start or error overlay. The synchronous renderer already fell back.
+      } finally {
+        global.clearTimeout(timer);
+        this.active.delete(cancel);
+        query.pending.delete(phase);
+        this.pump(this.state);
+      }
+    }
+  }
+
   class MuseWebSynth {
     constructor() {
       this.ctx = null;
@@ -99,6 +292,7 @@
       // Subtle procedural ambience bed while playing
       this._ambienceNode = null;
       this._ambienceGain = null;
+      this._userSamples = new UserRegionWarmCache();
     }
 
     ensureContext() {
@@ -248,12 +442,38 @@
       } catch { this.bank=null; }
     }
 
+    _playUserRegion(bus, inst, key, velocity, start, duration, lane) {
+      if (!this.isPlaying || bus.effectivelyMuted || this._userSamples.state.ctx !== this.ctx) return false;
+      const row = this._userSamples.lookup(bus, inst, key, velocity);
+      if (!row) return false;
+      const src = this.ctx.createBufferSource(), env = this.ctx.createGain(), filter = this.ctx.createBiquadFilter();
+      src.buffer = row.audio;
+      src.playbackRate.value = 2 ** ((key - row.center) / 12);
+      if (!lane && row.loopEnd > row.loopStart) {
+        src.loop = true;
+        src.loopStart = row.loopStart;
+        src.loopEnd = row.loopEnd;
+      }
+      const strength = velocity / 127;
+      filter.type = "lowpass";
+      filter.frequency.value = Math.min(.46 * this.ctx.sampleRate, 2400 + 17000 * strength);
+      env.gain.setValueAtTime(strength * (lane ? .74 : bus === this.buses.bass ? .46 : .21), start);
+      if (lane === "ohh") bus.hat = env;
+      if (!lane) env.gain.setTargetAtTime(.00001, start + duration, .018);
+      src.connect(filter); filter.connect(env); env.connect(bus.input);
+      src.start(start);
+      if (!lane) src.stop(start + duration + .12);
+      return true;
+    }
+
     sampleNote(bus,inst,key,velocity,start,duration,lane) {
       if(lane==="chh" || lane==="ohh"){
         bus.hat?.gain?.cancelScheduledValues(start);
         bus.hat?.gain?.setTargetAtTime(.00001,start,.002);
         bus.hat=null;
       }
+      const userKey = lane ? USER_DRUM_KEYS.get(lane) : key;
+      if (this._playUserRegion(bus, inst, userKey, velocity, start, duration, lane)) return true;
       if(!this.bank) return false;
       const pack=this.bank.aliases[inst];
       if(!pack)return false;
@@ -609,6 +829,7 @@
       const bus = this.buses[busName] || this.buses.vocal;
       if (!bus) return;
       const inst = instrumentName || bus.instrument || "airy_pop";
+      if (this._playUserRegion(bus, inst, pitch, velocity, t0, durationSec)) return;
       const vel = clamp(velocity / 127, 0.15, 1.0);
       const freq = midiToFreq(pitch);
       const dur = Math.max(0.11, durationSec);
@@ -1122,6 +1343,9 @@
     }
 
     setBlueprint(blueprint) {
+      if (blueprint !== this.blueprint && this._userSamples.state.ctx) {
+        this._userSamples.reset(this.isPlaying ? this.ctx : null);
+      }
       this.blueprint = blueprint;
       if (blueprint && Array.isArray(blueprint.tracks_mix)) {
         this.applyTracksMix(blueprint.tracks_mix);
@@ -1231,6 +1455,12 @@
       this._rebuildTimeline();
 
       this.isPlaying = true;
+      const location = global.location;
+      if (LOCAL_USER_SAMPLES.has(location?.hostname) && ["http:", "https:"].includes(location?.protocol) &&
+          typeof global.fetch === "function" && typeof global.AbortController === "function" &&
+          typeof ctx.decodeAudioData === "function" && ctx.sampleRate >= 8000 && ctx.sampleRate <= 192000) {
+        this._userSamples.reset(ctx);
+      }
       this._playheadBeat = clamp(Number(options.startBeat || 0), 0, (this._totalSteps16 - 1) / 4);
       this._currentStep16 = Math.floor(this._playheadBeat * 4);
       this._resumeOffset = this._playheadBeat - this._currentStep16 * .25;
@@ -1243,6 +1473,7 @@
     }
 
     stop() {
+      this._userSamples.reset();
       this._generation = (this._generation || 0) + 1;
       // Isolate scheduled voices from the next playback session, even on rapid scrubs.
       if (this.isPlaying) {
