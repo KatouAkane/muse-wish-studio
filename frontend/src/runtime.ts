@@ -1,8 +1,8 @@
 import type {I18N} from './localization.js';
 import type {midiToNoteName,isBlackKey,getScalePitchClasses,escapeHtml,formatDuration,toneBadgeText} from './music.js';
 import type {InteractionPorts} from './interactions/index.js';
-import type {ApiRequest,Blueprint,Choice,ConflictModel,HumRecorder,InstrumentCatalog,Listener,PendingSaveState,
-  SaveContext,SaveOutcome,Section,SequencerTick,StudioState,WebSynth,WireRecord} from './types.js';
+import type {ApiRequest,Blueprint,Choice,ConflictSummary,HumRecorder,InstrumentCatalog,Listener,PendingSaveState,
+  ProjectTransitionOutcome,SaveContext,SaveOutcome,Section,SequencerTick,StudioState,WebSynth,WireRecord} from './types.js';
 
 /** Wired once before DOMContentLoaded. Cross-slice functions remain live delegates. */
 export interface StatePorts {
@@ -29,7 +29,7 @@ export interface StatePorts {
   renderConflictModal():void;
   setConflictChoice(entryId:string,choice:Choice):boolean;
   setAllConflictChoices(choice:Choice):boolean;
-  inspectSaveConflict(opts?:WireRecord):Promise<ConflictModel|null>;
+  inspectSaveConflict(opts?:WireRecord):Promise<ConflictSummary|null>;
   openConflictModal(opts?:WireRecord):Promise<void>;
   closeConflictModal():void;
   resolveSaveConflict(options?:WireRecord):Promise<SaveOutcome>;
@@ -42,10 +42,10 @@ export interface StatePorts {
   applyProjectResponse(res:WireRecord,resetSection?:boolean):void;
   refreshBootstrap():Promise<void>;
   refreshProjectsList():Promise<void>;
-  selectProject(projectId:string,opts?:WireRecord):Promise<void>;
+  selectProject(projectId:string,opts?:WireRecord):Promise<ProjectTransitionOutcome>;
   deleteCurrentProject():Promise<void>;
   submitWish(overrides?:WireRecord):Promise<WireRecord|null>;
-  switchVariant(variantKey:string,opts?:WireRecord):Promise<void>;
+  switchVariant(variantKey:string,opts?:WireRecord):Promise<ProjectTransitionOutcome>;
   auditionVariant(variantKey:string):void;
   toggleSectionLock(sectionId:string):Promise<void>;
   rewishSection(sectionId:string,instruction:string,opts?:WireRecord):Promise<WireRecord|null>;
