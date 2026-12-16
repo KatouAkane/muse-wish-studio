@@ -1,7 +1,6 @@
 // Migrated from 273b6ec frontend/studio.js:3168–3418 and 3655–3817.
 import type {StudioRuntime} from './runtime.js';
 import type {SequencerTick,WireRecord} from './types.js';
-import {formatTimecode} from './music.js';
 export function installLive(scope:StudioRuntime):Pick<StudioRuntime,'reportUiFocus'|'updateHistoryControls'|'updateCopilotUndoButton'|'toggleWishDock'|'setAutoAudition'|'directorCall'|'undoLastCopilotEdit'|'initLiveCoPilotStream'|'handleSequencerTick'|'startPlayback'|'compareMix'|'stopPlayback'|'updateTransportUI'> {
   const {global, synth, state, _saveQueue} = scope;
   const auditionTrackInstrument:StudioRuntime['auditionTrackInstrument']=(...args)=>scope.auditionTrackInstrument(...args);
@@ -95,7 +94,7 @@ export function installLive(scope:StudioRuntime):Pick<StudioRuntime,'reportUiFoc
     if (!evt) return;
     global.requestAnimationFrame(() => {
       if (evt.highlight_section_id) {
-        const card = document.querySelector?.(`.section-card[data-section-id="${CSS && CSS.escape ? CSS.escape(evt.highlight_section_id) : evt.highlight_section_id}"]`);
+        const card = document.querySelector?.<HTMLElement>(`.section-card[data-section-id="${CSS && CSS.escape ? CSS.escape(evt.highlight_section_id) : evt.highlight_section_id}"]`);
         if (card) {
           card.classList.remove("copilot-highlight-pulse");
           void card.offsetWidth;
@@ -106,7 +105,7 @@ export function installLive(scope:StudioRuntime):Pick<StudioRuntime,'reportUiFoc
         }
       }
       if (evt.highlight_track) {
-        const strip = document.querySelector?.(`.mixer-strip[data-track="${CSS && CSS.escape ? CSS.escape(evt.highlight_track) : evt.highlight_track}"]`);
+        const strip = document.querySelector?.<HTMLElement>(`.mixer-strip[data-track="${CSS && CSS.escape ? CSS.escape(evt.highlight_track) : evt.highlight_track}"]`);
         if (strip) {
           strip.classList.remove("copilot-highlight-pulse");
           void strip.offsetWidth;
@@ -279,6 +278,16 @@ export function installLive(scope:StudioRuntime):Pick<StudioRuntime,'reportUiFoc
       };
       _copilotEventSource = es;
     } catch (_e) {}
+  }
+
+  // Timecode uses the current blueprint and the shared playback bar-length port.
+  function formatTimecode(globalBeat:number) {
+    const b = Math.max(0, Number(globalBeat || 0));
+    const bar = Math.floor(b / barLength()) + 1;
+    const compound = getBlueprint()?.time_sig === "6/8";
+    const beatInBar = Math.floor((b % barLength()) * (compound ? 2 : 1)) + 1;
+    const step = Math.floor((b * 4) % (compound ? 2 : 4)) + 1;
+    return `${String(bar).padStart(2, "0")}:${beatInBar}:${step}`;
   }
 
   function handleSequencerTick(tick:SequencerTick) {
