@@ -157,7 +157,7 @@ export function installEditorView(scope: StudioRuntime): Pick<InteractionPorts, 
     const count = barLength()*4;
     const enable = byId("fill-enabled");
     if (enable) { enable.checked = Boolean(sec.has_drum_fill); enable.disabled = Boolean(sec.locked); }
-    container.style?.setProperty?.("--steps", count);
+    container.style?.setProperty?.("--steps", String(count));
     const heading = document.querySelector?.<HTMLElement>('[data-i18n="drumMatrixTitle"]');
     if (heading) heading.textContent = t("drumMatrixTitle").replace("16",String(count));
     const lanes = ["kick", "snare", "chh", "ohh", "clap", "tom", "rim", "crash"];
