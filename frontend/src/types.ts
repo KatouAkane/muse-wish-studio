@@ -77,6 +77,8 @@ export interface ConflictModel {
   detail:string; fetchError:string|null; variantMismatch:boolean; isLockedSectionConflict:boolean; entries:ConflictEntry[];
   hasSameFieldConflicts:boolean; hasNonOverlappingReplays:boolean; canAutoSafeReplay:boolean; allResolved:boolean;
 }
+/** Public conflict details intentionally exclude the raw server project and response. */
+export type ConflictSummary = Omit<ConflictModel,'serverResponse'|'serverProject'>;
 export interface ConflictInput {
   pid:string; expectedVariant:string; baseRev:number; baseSnapshot:Project|null;
   pendingPatch:WireRecord; serverResponse:WireRecord|null; errorDetail?:string;
@@ -92,8 +94,9 @@ export interface SaveContext {
   _viewGen:number; _saveSeq:number; _discardEpoch:number; _tokenPatch:boolean;
   _confirmedSnapshot:Project|null; _resolveInFlight:Promise<SaveOutcome>|null; _saveQueue:SaveQueue;
 }
+export type ProjectTransitionOutcome = void | {aborted:boolean; reason:string};
 export interface SaveOutcome extends WireRecord {status?:string; ok?:boolean;}
 export interface PendingSaveState {
   projectId:string|null; activeVariant:string|null; baseRevision:number|null; dirty:boolean; patch:WireRecord|null;
-  hasInFlight:boolean; lastError:string|null; hasConflict:boolean; status:SaveStatus; conflict:WireRecord|null;
+  hasInFlight:boolean; lastError:string|null; hasConflict:boolean; status:SaveStatus; conflict:ConflictSummary|null;
 }
