@@ -21,7 +21,7 @@ from backend.app import BudgetedUploadRoute, create_app
 
 
 # Order matters: stacked decorators apply inside out; Phase D precedes files;
-# budgeted uploads precede the static mount or fallback root. G1 273b6ec plus the one G6 local audition route.
+# budgeted uploads precede the static mount or fallback root. G1 273b6ec plus the G6 local audition and pocket routes.
 EXPECTED_ROUTES = """GET /api/prosody/rhymes 200 rhymes sync
 GET /api/chords/colors 200 chord_palette sync
 GET /api/samples/packs 200 sample_packs sync
@@ -76,6 +76,7 @@ POST /api/projects/{project_id}/export 200 export_project sync
 POST /api/projects/{pid}/takes 200 takes async
 GET /api/projects/{pid}/vocal-pitch 200 pitch sync
 POST /api/projects/{pid}/vocal-tune 200 tune sync
+POST /api/projects/{pid}/wide-vocal-pocket 200 wide_pocket sync
 POST /api/projects/{pid}/convert-recording 200 convert sync
 POST /api/wish/import-character-dna 200 dna async
 GET /api/wish/locked-reference/{filename} 200 reference sync
@@ -95,6 +96,7 @@ LOCAL_SETTINGS_ROUTES = {
     "POST /api/projects/{pid}/takes",
     "GET /api/projects/{pid}/vocal-pitch",
     "POST /api/projects/{pid}/vocal-tune",
+    "POST /api/projects/{pid}/wide-vocal-pocket",
     "POST /api/projects/{pid}/convert-recording",
     "POST /api/wish/import-character-dna",
     "GET /api/wish/locked-reference/{filename}",
