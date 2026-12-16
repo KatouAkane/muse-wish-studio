@@ -174,6 +174,11 @@ def main(argv: list[str] | None = None) -> int:
             node_bin = shutil.which("node")
             if not node_bin:
                 raise RuntimeError("Node.js executable ('node') not found on PATH for JS/MCP syntax preflight.")
+            _run_checked(
+                [node_bin, str(PROJECT_ROOT / "plugin" / "scripts" / "check-frontends.mjs")],
+                cwd=tmp_path,
+                env={**env, "MUSEWISH_PYTHON": sys.executable},
+            )
             for rel in JS_PREFLIGHT_TARGETS:
                 full_js = PROJECT_ROOT / rel
                 if not full_js.is_file():
