@@ -195,24 +195,19 @@ def _verify_flow_render(project, root, cred):
 def _owned_flow_inputs(store, project, root, cred):
     # Snapshot and actual borrowed artifacts must still belong to the same
     # pinned local project. Release the read lock before output installation.
-    with store.project_session(project.project_id, stable=True) as project_dir:
-        latest = store.load_project(project.project_id)
-        if (latest.revision != project.revision or latest.instance_id != project.instance_id
-            or latest.render_manifests.get("audio") != cred
-            or latest._directory_identity != project_dir.identity
-            or project._directory_identity != project_dir.identity):
+    with store.stable_audio_snapshot(project) as (latest, audio):
+        if latest.render_manifests.get("audio") != cred:
             raise ValueError("Render project changed before Flow handoff")
         _verify_flow_render(project, root, cred)
-        with project_dir.directory(("audio",)) as audio:
-            idx = read_active_index(audio, cred, expected_tracks=cred["stems"])
-            vocal = idx.tracks.get("vocal")
-            if vocal is None:
-                raise ValueError("A verified dry vocal is required")
-            grid = storyboard(project.blueprint, credential=cred, owned_audio=(audio, idx))
-            with audio.directory((cred["generation_id"],)) as wet:
-                master = _verified_pinned(wet, "master.wav", cred["master"]["sha256"], 256 << 20)
-            with open_leaves(audio, idx, (vocal,)) as read:
-                voice = read(vocal)
+        idx = read_active_index(audio, cred, expected_tracks=cred["stems"])
+        vocal = idx.tracks.get("vocal")
+        if vocal is None:
+            raise ValueError("A verified dry vocal is required")
+        grid = storyboard(project.blueprint, credential=cred, owned_audio=(audio, idx))
+        with audio.directory((cred["generation_id"],)) as wet:
+            master = _verified_pinned(wet, "master.wav", cred["master"]["sha256"], 256 << 20)
+        with open_leaves(audio, idx, (vocal,)) as read:
+            voice = read(vocal)
     return grid, master, voice
 
 
