@@ -386,28 +386,39 @@ def register_artifact_routes(router: APIRouter, store: ProjectStore) -> None:
                             detail=f"Artifact '{norm_rel}' belongs to an uncommitted or superseded generation.",
                         )
 
-                # 3. Single-handle TOCTOU-free open & streaming (with HTTP Range support for audio playback)
-                fh = open_session_file(directory, norm_rel)
+                # 3. A versioned dry tree is private even when its wet
+                # generation is committed. Only a healthy legacy index
+                # admits legacy dry downloads. Explicit Flow handoff has its
+                # own pinned and digest-verified vocal projection.
                 lower = tuple(part.casefold() for part in rel_parts)
-                if (len(lower) == 4 and lower[0] == "audio" and lower[1].startswith("gen_")
-                    and lower[2:] == ("dry", "index.json")):
-                    with fh:
-                        raw = fh.read(MAX_INDEX_BYTES + 1)
+                if (len(lower) >= 4 and lower[0] == "audio" and lower[1].startswith("gen_")
+                    and lower[2] == "dry"):
+                    active = (proj.render_manifests or {}).get("audio") or {}
+                    declared = {str(active.get(key, "")).casefold()
+                                for key in ("generation_id", "dry_generation")}
+                    exact_index = lower[3:] == ("index.json",)
                     try:
-                        active = (proj.render_manifests or {}).get("audio") or {}
-                        active_owner = str(active.get("dry_generation") or active.get("generation_id") or "").casefold()
-                        if ("dry_owner_schema" in active and lower[1] == active_owner
-                            or not 0 < len(raw) <= MAX_INDEX_BYTES):
-                            raise ValueError("Internal or unverifiable dry index")
+                        if "dry_owner_schema" in active and lower[1] in declared:
+                            raise ValueError("Internal dry generation")
+                        with directory.directory(tuple(rel_parts[:3])) as dry:
+                            index_name = rel_parts[3] if exact_index else "index.json"
+                            with open_session_file(dry, index_name, max_bytes=MAX_INDEX_BYTES) as stream:
+                                raw = stream.read(MAX_INDEX_BYTES + 1)
+                        if not 0 < len(raw) <= MAX_INDEX_BYTES:
+                            raise ValueError("Unverifiable dry index")
                         meta = json.loads(raw)
                         if not isinstance(meta, dict) or not isinstance(meta.get("files"), dict):
                             raise ValueError("Unverifiable dry index")
                         require_legacy_index(meta)
-                    except (ValueError, TypeError, RecursionError):
+                    except (OSError, ValueError, TypeError, RecursionError):
                         raise HTTPException(status_code=404, detail="Artifact not found.") from None
-                    # Range still works on the exact checked legacy bytes. An
-                    # originally opened mutable file is never streamed afterward.
-                    snapshot_size, fh = len(raw), io.BytesIO(raw)
+                    if exact_index:
+                        # Range operates on the same verified legacy bytes.
+                        snapshot_size, fh = len(raw), io.BytesIO(raw)
+                    else:
+                        fh = open_session_file(directory, norm_rel)
+                else:
+                    fh = open_session_file(directory, norm_rel)
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=f"Artifact '{file_path}' not found.") from exc
         except ValueError as exc:
