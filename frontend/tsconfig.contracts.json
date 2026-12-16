@@ -4,6 +4,8 @@
     "strict": true
   },
   "include": [
-    "src/types.ts"
+    "src/types.ts",
+    "src/interactions/dom.ts",
+    "src/interactions/ports.ts"
   ]
 }
