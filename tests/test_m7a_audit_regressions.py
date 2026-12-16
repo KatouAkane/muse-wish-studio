@@ -865,7 +865,10 @@ class TestM7AP1AndP2Regressions(unittest.TestCase):
         for param in ("gain_db", "pan", "reverb_send", "eq_low_db", "eq_high_db", "sidechain_duck"):
             self.assertIn(f'data-param="{param}"', studio_js)
             self.assertIn(f'-{param}"', studio_js)
-        self.assertIn('aria-label="${escapeHtml(`${trackDisplay}', studio_js)
+        # The source uses the exact escaping helper; esbuild may suffix its local binding.
+        mixer_source = (WORKSPACE_ROOT / "frontend" / "src" / "interactions" / "mixer-view.ts").read_text(encoding="utf-8")
+        self.assertIn('aria-label="${escapeHtml(`${trackDisplay}', mixer_source)
+        self.assertRegex(studio_js, r'aria-label="\$\{escapeHtml(?:[1-9]\d*)?\(`\$\{trackDisplay\}')
         self.assertIn("aria-valuetext=", studio_js)
 
 
