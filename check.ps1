@@ -66,7 +66,15 @@ $env:MUSEWISH_CONTROL_DIR = $IsolatedControl
 
 try {
     if (-not $SkipPreflight) {
-        Write-Host "[3/5] JS syntax + CC0 recordings + 12 genre packs + Phase 2 lock preflight"
+        Write-Host "[3/5] Frontend typecheck, bundle parity, JS syntax, CC0 recordings, genre packs and Phase 2 lock"
+        $previousMcpPython = $env:MUSEWISH_PYTHON
+        try {
+            $env:MUSEWISH_PYTHON = $PythonExe
+            & node (Join-Path $ProjectRoot "plugin\scripts\check-frontends.mjs")
+            if ($LASTEXITCODE -ne 0) { throw "Frontend type/build verification failed." }
+        } finally {
+            $env:MUSEWISH_PYTHON = $previousMcpPython
+        }
         $jsTargets = @(
             "frontend\studio.js",
             "frontend\web_synth.js",
