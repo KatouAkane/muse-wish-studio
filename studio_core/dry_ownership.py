@@ -209,3 +209,40 @@ def open_leaves(audio, index: DryIndex, leaves: Iterable[DryLeaf]):
                 raise ValueError("Dry read is outside the requested ownership or size")
             return _read_verified(directories[leaf.owner], leaf.filename, leaf.sha256, limit)
         yield read
+
+
+class DryOwnershipVersionError(ValueError):
+    """Do not reinterpret a versioned or inconsistent index as single-owner."""
+
+
+def active_owner_version(manifest: Mapping):
+    if "dry_owner_schema" not in manifest:
+        return None
+    value = manifest["dry_owner_schema"]
+    if type(value) is not int or value != OWNER_SCHEMA:
+        raise DryOwnershipVersionError("Unknown active dry ownership version")
+    return value
+
+
+def require_legacy_index(meta):
+    if any(key in meta for key in ("owner_schema", "track_owners", "take_owners")):
+        raise DryOwnershipVersionError("Versioned dry ownership requires an active declaration")
+
+
+def read_active_index(audio, manifest: Mapping, *, expected_tracks: Iterable[str] | None = None) -> DryIndex:
+    """Check active receipt/index agreement before a consumer can borrow leaves."""
+    version = active_owner_version(manifest)
+    index = read_index(audio, manifest, expected_tracks=expected_tracks)
+    if index.version != version:
+        raise DryOwnershipVersionError("Active dry ownership declaration differs from its index")
+    if version is not None and index.mutable_metadata()["key"] != manifest.get("dry_key"):
+        raise ValueError("Active dry source key differs from its receipt")
+    return index
+
+
+def read_owned_take(audio, index: DryIndex, digest: str, limit=MAX_LEAF_BYTES):
+    leaf = index.clips.get(digest)
+    if leaf is None:
+        raise ValueError("Take is outside the authenticated dry ownership")
+    with open_leaves(audio, index, (leaf,)) as read:
+        return read(leaf, limit)
