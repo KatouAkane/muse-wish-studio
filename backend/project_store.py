@@ -375,6 +375,28 @@ class ProjectStore:
                     pass
             yield stack.enter_context(root.directory((pid,)))
 
+
+    @contextlib.contextmanager
+    def stable_audio_snapshot(self, project: SongProject):
+        """Pin the current snapshot using its existing cross-process read lock."""
+        from backend._project_transactions import read_project
+
+        pid = self.validate_project_id(project.project_id)
+        with (
+            self.root_session() as root,
+            directory_session(self.control_dir) as control,
+            session_lock(control, pid.casefold() + ".lock", shared=True, create=False),
+            root.directory((pid,)) as directory,
+        ):
+            current = read_project(directory)
+            if (current.revision != project.revision or current.instance_id != project.instance_id
+                or current._directory_identity != directory.identity
+                or getattr(project, "_directory_identity", None) != directory.identity):
+                raise RevisionConflictError(pid, project.revision, current.revision,
+                                            reason="Project audio snapshot changed")
+            with directory.directory(("audio",)) as audio:
+                yield current, audio
+
     def _request(self, op: str, pid: str, *, revision: int = 0, instance: str = "",
                  tx: str | None = None, **data) -> dict:
         request = {"op": op, "pid": self.validate_project_id(pid), "revision": int(revision),
