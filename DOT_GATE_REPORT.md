@@ -129,3 +129,23 @@ The report is a documentation-only follow-up to this tested head; the draft must
 - **SFZ 后端：** `b3fad4d` 的 [push #400](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49834123224) 和 [PR #401](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49834142923) 同提交通过（各 210 通过、8 跳过）。保留原 66 条路由顺序与行为，加 1 条受限 SFZ 路由；57 个内置音色保留。浏览器接入与其他独立 G6 功能仍按各自结果验收，不在此宣称完成。
 
 本节只记录上述已验证提交；最新分支状态见草稿 PR Checks。
+
+
+### G6 功能补充 · 本机试点和可用入口
+
+下表为**各自精确提交**的普通 push / Draft PR 门禁，均通过；不计作 380 ms 性能裁判。[Draft PR #3](https://github.com/KatouAkane/muse-wish-studio-dot/pull/3) 仍未合并、未发布。
+
+| 检查点 | 源提交与门禁 | 每边通过 / 跳过 |
+| --- | --- | ---: |
+| 用户 SFZ 试听接入 | [`56a3705`](https://github.com/KatouAkane/muse-wish-studio-dot/commit/56a37050fbf9b86a69ae5d478155f8656963ffdb)，[#412 push](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49838307162) / [#413 PR](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49838323925) | 211 / 8 |
+| 1–3.5 kHz 人声避让 | [`939fcbe`](https://github.com/KatouAkane/muse-wish-studio-dot/commit/939fcbea4380709b9707397946d1c137a6b2fe43)，[#447 push](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49845771375) / [#448 PR](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49845789311) | 216 / 8 |
+| 电脑键盘和 Web MIDI 录入 | [`d35ea13`](https://github.com/KatouAkane/muse-wish-studio-dot/commit/d35ea13e6aa5b9185e344888ac1ca79053cbcc70)，[#468 push](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49850362196) / [#469 PR](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49850382655) | 218 / 8 |
+| 既有谱面单音和声 | [`b6e3259`](https://github.com/KatouAkane/muse-wish-studio-dot/commit/b6e3259fe14b75e5b1f35b2a68a5afbc27eb7fa9)，[#482 push](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49857961611) / [#483 PR](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49857978795) | 222 / 8 |
+| 修音面板的两项本机入口 | [`973f2a7`](https://github.com/KatouAkane/muse-wish-studio-dot/commit/973f2a70a41cae04d00213d461b589890c45f8de)，[#494 push](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49863208076) / [#495 PR](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49863223111) | 224 / 8 |
+
+- **用户 SFZ：** 同源按需试听，保留 57 个内置音色。实际服务返回的静态合成器与 WAV 通过 Node VM 的合成 Web Audio 测试：选择受限、单音不等待私有样本、下一次可用、取消且最多两项并发；不等于实体设备或批量 SFZ 验证。入库 `frontend/web_synth.js` 为 73,193 B，SHA-256 `e14a3ca48ca4fe5d1169052d3851b9554f5080ca06652386578bde4fb366f3bc`。
+- **录入：** 精确入库 IIFE 的独立时钟与 Chromium 挂载测试覆盖电脑键盘、模拟 Web MIDI、6/8 栅格和既有保存路径；未测实体 MIDI、实体音频设备或 Windows。入库 `frontend/studio.js` 为 352,763 B，SHA-256 `ad669e4efeb91937b377a86d5a62964fb4a17ec0b08b42e2f2dac21f55ef89ae`，在最后 UI 检查点未变化。
+- **避让与和声：** 实际本机环回请求验证 1–3.5 kHz 避让仅改变既有和弦湿轨及母带，输入干声未变；默认 1.2–3.2 kHz 的冷、热输出与旧版逐字节一致。另一项以经 SHA-256 校验的 16 kHz、6/8 合成留存主唱生成一枚现有谱面和声：干湿声基频误差均小于 15 音分，前两个独立 LPC 共振峰偏差均不超过 10%；朴素同音高重采样的两个共振峰各偏移至少 20%。和声干轨只改选定片段，原留存录音及主唱在内的其余八轨干湿字节一致。锁定段、现有用户和声录音或无效来源不会被覆盖；未验证真人录音、完整乐句或批量处理。
+- **修音面板：** 独立区分全曲和弦避让和本段单音和声。只在本机同源、选定当前段落和版本后读取至多三条留存录音候选，响应禁止缓存，界面不展示内容指纹或路径。真实沙箱 Chromium 在挂载 FastAPI 上验证旧段落迟到响应被丢弃、取消和脚本模拟点击不写入、每项明确确认才提交；没有外部请求或自动播放。入库 `frontend/performance.js` 为 25,661 B，SHA-256 `ebd185e8db5624f15f84d39f1d0dc6fc00d4eceeddec9dd11b3eadb874e81839`。
+
+**功能试点验证不等于 G6 严格性能验收。** 保留 [#393](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49830432826) 的实测记录：两模式各 0/24 次低于 380 ms；vocal-tune 第 8–19 次（含两端）两组共同未过 G5。没有采纳 R1–R3 性能候选，没有第四轮。未做生产发布、实机宿主部署或真人录音验收。
