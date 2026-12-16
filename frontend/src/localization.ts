@@ -1,6 +1,8 @@
 // Migrated from 273b6ec frontend/studio.js:13–408.
 import type {StudioLanguage} from './types.js';
-export const I18N:Record<StudioLanguage,Record<string,string>> = {
+type XyLabels = Record<'tl'|'tr'|'bl'|'br',string>;
+type StudioDictionary = Record<string,string|XyLabels> & {xyLabels:XyLabels};
+export const I18N = {
     zh: {
       brandTitle: "音愿工坊",
       keyLabel: "调号",
@@ -394,4 +396,5 @@ export const I18N:Record<StudioLanguage,Record<string,string>> = {
       addTrackBtn: "Add Track",
       coverStrengthLabel: "ACE-Step White-Box Guide (Cover):",
     },
-  };
+  } satisfies Record<StudioLanguage,StudioDictionary>;
+export type StudioTextKey = Exclude<keyof typeof I18N.zh,'xyLabels'>;
