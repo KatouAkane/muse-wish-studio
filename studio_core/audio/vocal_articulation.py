@@ -121,6 +121,57 @@ def formant_lock(samples, targets, sr, *, resonance=1.):
     return result[sl]/np.maximum(weight[sl], 1e-8)
 
 
+def _synthesize_scored_harmony_note(take: np.ndarray, sr: int, note_midi: int) -> np.ndarray:
+    """One steady voiced harmony note, aligned to a verified retained-note slice.
+
+    The future caller selects the slice and MIDI target from the existing
+    harmony score and authenticates the retained take. This helper cannot
+    select tracks or take ownership, and does not touch any render path.
+    """
+    if (type(sr) is not int or not 16000 <= sr <= 48000
+            or type(note_midi) is not int or not 40 <= note_midi <= 76
+            or type(take) is not np.ndarray or take.ndim != 2 or take.shape[1] != 2
+            or take.dtype not in (np.float32, np.float64)
+            or not round(.35*sr) <= len(take) <= 2*sr):
+        raise ValueError("Only one bounded scored harmony note is supported")
+    if not np.abs(take).max() <= 1:
+        raise ValueError("Invalid normalized harmony source samples")
+    mono = .5*(take[:, 0].astype(np.float64) + take[:, 1])
+    half, hop, stride = round(.0225*sr), round(.022*sr), max(1, sr//8000)
+    centers = np.arange(max(half, len(mono)//8), min(len(mono)-half, 7*len(mono)//8)+1, hop)
+    source_f0 = []
+    for center in centers:
+        frame = mono[center-half:center+half:stride]
+        hz = estimate_pitch(frame, sr/stride)
+        if not 70 <= hz <= 800 or np.mean(frame*frame) < .008**2:
+            raise ValueError("The harmony source must be an audibly voiced note")
+        source_f0.append(hz)
+    ref = float(np.median(source_f0))
+    if np.max(abs(1200*np.log2(np.asarray(source_f0)/ref))) > 45:
+        raise ValueError("The harmony source pitch is not steady enough")
+    target_hz = 440*2**((note_midi-69)/12)
+    if not 2 <= abs(12*np.log2(target_hz/ref)) <= 7:
+        raise ValueError("This harmony pilot supports shifts of two to seven semitones")
+    contour_hz = np.interp(np.arange(len(mono)), centers, source_f0)*(target_hz/ref)
+    voiced = formant_lock(mono, contour_hz, sr, resonance=1.)
+    peak = float(np.abs(voiced).max())
+    if not np.isfinite(peak) or peak <= .0003:
+        raise ValueError("No finite harmony was produced")
+    # Refuse an unchanged/unvoiced residual rather than claim a shifted note.
+    for ordinal in (len(centers)//4, len(centers)//2, 3*len(centers)//4):
+        center = centers[ordinal]
+        hz = estimate_pitch(voiced[center-half:center+half:stride], sr/stride)
+        if hz <= 0 or abs(1200*np.log2(hz/contour_hz[center])) > 45:
+            raise ValueError("The rendered harmony did not retain the requested pitch")
+    if peak > .95:
+        voiced *= .95/peak
+    n = round(.012*sr)
+    fade = .5-.5*np.cos(np.linspace(0., np.pi, n))
+    voiced[:n] *= fade
+    voiced[-n:] *= fade[::-1]
+    return np.repeat(voiced[:, None], 2, axis=1)
+
+
 def vocal_spans(bp, sr):
     beat = 0
     scale = sr*60/bp.bpm
