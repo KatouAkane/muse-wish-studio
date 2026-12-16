@@ -12,6 +12,7 @@ for (const args of [
   [tsc, '-p', 'frontend/tsconfig.contracts.json'],
   [tsc, '-p', 'frontend/tsconfig.json'],
   [tsc, '-p', 'plugin/tsconfig.json'],
+  ['plugin/scripts/build-studio.mjs', '--check'],
   ['plugin/scripts/build-ui.mjs', '--check'],
   ['plugin/tests/smoke_mcp.mjs'],
 ]) {
