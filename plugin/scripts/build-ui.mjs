@@ -41,13 +41,21 @@ const html = `<!DOCTYPE html>
 </html>
 `;
 
-const distDir = path.join(ROOT, 'dist');
-fs.mkdirSync(distDir, { recursive: true });
-const outPath = path.join(distDir, 'app.html');
-fs.writeFileSync(outPath, html, 'utf8');
+const mode = process.argv[2];
+if (process.argv.length > 3 || (mode !== undefined && mode !== '--check')) {
+  throw new Error('Usage: node plugin/scripts/build-ui.mjs [--check]');
+}
 
 const sizeBytes = Buffer.byteLength(html, 'utf8');
 if (sizeBytes >= 10 * 1024 * 1024) {
   throw new Error(`dist/app.html exceeds 10 MiB MCP App resource limit (${sizeBytes} bytes)`);
 }
-console.log(`Built ${outPath} (${(sizeBytes / 1024).toFixed(1)} KB)`);
+if (mode === '--check') {
+  console.log('Verified self-contained MCP UI (' + sizeBytes + ' bytes).');
+} else {
+  const distDir = path.join(ROOT, 'dist');
+  fs.mkdirSync(distDir, { recursive: true });
+  const outPath = path.join(distDir, 'app.html');
+  fs.writeFileSync(outPath, html, 'utf8');
+  console.log('Built ' + outPath + ' (' + (sizeBytes / 1024).toFixed(1) + ' KB)');
+}
