@@ -1,6 +1,6 @@
 // Migrated from 273b6ec frontend/studio.js:1868–2486.
 import type {StudioRuntime} from './runtime.js';
-import type {Choice,ConflictModel,PendingSaveState,SaveOutcome,WireRecord} from './types.js';
+import type {Choice,ConflictSummary,PendingSaveState,SaveOutcome,WireRecord} from './types.js';
 import {_cloneJson,_isHttp409Error,_mergePatchPayload,_summarizeConflictForApi} from './save-context.js';
 import {_buildConflictModel,_buildResolvedSubmission,_recomputeConflictFlags} from './conflict-model.js';
 export function installConflict(scope:StudioRuntime):Pick<StudioRuntime,'renderSaveStatusIndicator'|'renderConflictModal'|'setConflictChoice'|'setAllConflictChoices'|'inspectSaveConflict'|'openConflictModal'|'closeConflictModal'|'resolveSaveConflict'|'discardConflictAndReload'|'getPendingSaveState'> {
@@ -274,7 +274,7 @@ export function installConflict(scope:StudioRuntime):Pick<StudioRuntime,'renderS
     return true;
   }
 
-  async function inspectSaveConflict(opts:WireRecord = {}):Promise<ConflictModel|null> {
+  async function inspectSaveConflict(opts:WireRecord = {}):Promise<ConflictSummary|null> {
     if (!opts.fromFlush && _saveQueue.inFlight) {
       await _saveQueue.inFlight;
     }
