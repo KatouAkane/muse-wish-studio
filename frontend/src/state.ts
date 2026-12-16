@@ -1,5 +1,5 @@
 // Migrated from 273b6ec frontend/studio.js:771–1096.
-import {I18N} from './localization.js';
+import {I18N,type StudioTextKey} from './localization.js';
 import {buildSandboxProject} from './music.js';
 import type {StudioGlobal,StudioRuntime} from './runtime.js';
 import type {Instrument,InstrumentCatalog,Listener,StudioHttpError,StudioRequest,StudioState,WireRecord} from './types.js';
@@ -254,7 +254,8 @@ export function installState(scope:StudioRuntime):Pick<StudioRuntime,'CANONICAL_
 
   function t(key:string) {
     const dict = I18N[state.uiLang] || I18N.zh;
-    return dict[key] ?? I18N.zh[key] ?? key;
+    const textKey = key as StudioTextKey;
+    return dict[textKey] ?? I18N.zh[textKey] ?? key;
   }
 
   function getBlueprint() {
