@@ -46,15 +46,6 @@ export function formatDuration(sec:number) {
     return `${m}:${String(rem).padStart(2, "0")}`;
   }
 
-export function formatTimecode(globalBeat:number) {
-    const b = Math.max(0, Number(globalBeat || 0));
-    const bar = Math.floor(b / barLength()) + 1;
-    const compound = getBlueprint()?.time_sig === "6/8";
-    const beatInBar = Math.floor((b % barLength()) * (compound ? 2 : 1)) + 1;
-    const step = Math.floor((b * 4) % (compound ? 2 : 4)) + 1;
-    return `${String(bar).padStart(2, "0")}:${beatInBar}:${step}`;
-  }
-
 export function toneBadgeText(tok:WireRecord) {
     if (tok.lang === "zh") {
       const map = { 0: "轻", 1: "1ˉ", 2: "2ˊ", 3: "3ˇ", 4: "4ˋ" };
