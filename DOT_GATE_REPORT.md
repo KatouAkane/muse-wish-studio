@@ -71,5 +71,34 @@ The report is a documentation-only follow-up to this tested head; the draft must
 | #205 推子 | 1791.798 ms | 1630.388 ms | 1677.449 ms |
 | #205 VOL/PAN | 1775.840 ms | 1636.388 ms | 1674.448 ms |
 
-- **180 ms 仍未达标**：各候选场景 0/24 <180 ms、0/24 <500 ms。前一精确实现检查点测到监督式原子发布单阶段 149–215 ms，另有源核验、总线和真峰值等环节；阶段可能重叠，未用删减完整性或缩小负载来换速度。依赖完整 G3 验收的 MuseWish 后续暂不推进。
+- **180 ms 仍未达标**：各候选场景 0/24 <180 ms、0/24 <500 ms。前一精确实现检查点测到监督式原子发布单阶段 149–215 ms，另有源核验、总线和真峰值等环节；阶段可能重叠，未用删减完整性或缩小负载来换速度。当时的流程曾暂缓依赖完整 G3 验收的 MuseWish 后续阶段；当前放行规则见下节。
 - 实现提交 `14298329215e029d5df5a830195ecdc5d0f4f02d` 的 [push #204](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49721475627) 与 [PR #205](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49721480568) 均成功，各 173 项通过、8 项跳过，98 项 Python / 2 项 PowerShell AST 检查。临时预览流程已完整撤除。最新文档提交的测试见草稿 PR Checks，不替代上述未达标结果。
+
+### G3 性能迭代收口 · 三轮上限（2026-12-16）
+
+每条候选先跑原有 Dot Gate，再与该轮已采纳基线在同一 GitHub Actions runner 上成对比较。每种模式各跑基线 24 次和候选 24 次完整 loopback HTTP 热重混，计时到响应最后一字节；保留九轨、54.68 秒、44.1 kHz、6/8 的合成工程及冷启动提交。调用范围、全部提交的母带和九分轨 WAV、冷末 PCM16、五项声学门禁均与固定 G1 `273b6ec3a3ffbcf853f665abe277986f0f1fbb1f` 严格一致。
+
+表内为相对各自同机基线的中位耗时改善，正数代表更快；采纳要求两个模式都至少改善 5%。三轮百分比不相加，也不把不同 runner 的绝对耗时差算作优化收益。
+
+| 轮次 | 候选及裁判记录 | 推子 | 音量/声像 | 结论 |
+| --- | --- | ---: | ---: | --- |
+| R1 | [监督式发布 I/O #215](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49726437085/job/153182092365) | +8.779% | +10.265% | 采纳 |
+| R1 | [便携真峰值 #220](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49727379671/job/153185044453) | +7.857% | +7.740% | 双模式达标；保留到 R2 对新基线重测 |
+| R1 | [原生 DSP（实际启用） #212](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49726234083/job/153181337628) | +0.781% | +5.879% | 拒绝：推子 <5% |
+| R2 | [便携真峰值 #234](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49731128076/job/153197269707) | +7.959% | +6.717% | 采纳 |
+| R2 | [原生 DSP（实际启用） #235](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49731563266/job/153198762906) | +0.172% | +8.952% | 拒绝：推子 <5% |
+| R2 | [写入并发上限 #230](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49730967633/job/153196860037) | +0.498% | -0.512% | 拒绝：双模式均 <5% |
+| R3 | [双层真峰值分块 #253](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49735381481/job/153211239873) | +6.406% | +5.615% | 采纳 |
+| R3 | [选择性 C 原生内核（实际启用） #256](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49736062960/job/153213437071) | +0.967% | +3.515% | 拒绝：双模式均 <5% |
+| R3 | [流式 I/O #255](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49735437439/job/153211306779) | -0.317% | +0.032% | 拒绝：双模式均 <5% |
+
+最终采纳 R3 的两级分块仅优化原真峰值 FIR 的扫描范围，并保留原有滤波、数值保护和回退条件。R3 同机裁判实测：
+
+| 模式 | 中位耗时（基线 → 候选） | P95（基线 → 候选） |
+| --- | ---: | ---: |
+| 推子 | 802.723 → 751.299 ms | 814.256 → 816.694 ms（+0.30%） |
+| 音量/声像 | 845.716 → 798.228 ms | 891.675 → 831.963 ms |
+
+**云端工程放行**：三轮迭代到此结束；按最新验收规则，最终同一提交的原有 push 与 [Draft PR #2](https://github.com/KatouAkane/muse-wish-studio-dot/pull/2) 门禁均通过后即可推进后续阶段。两种云端模式均为 0/24 次低于 500 ms，也均为 0/24 次低于 180 ms；Windows 实机完整路径 <180 ms 仍待验证，不阻塞本轮云端放行，也不等于性能目标已达成。
+
+有 Windows 实机时，可从门禁通过的同一提交运行 `python -B scripts/benchmark_remix.py --runs 24 --both`，记录 `runtime.native_dsp` 和两种模式的中位数/P95。旧 `check.ps1` 的混音数学检查不代替这项完整 HTTP 测量。
