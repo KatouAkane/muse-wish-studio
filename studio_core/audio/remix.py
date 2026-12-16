@@ -24,6 +24,7 @@ from ..safe_fs import directory_session, open_session_file, sha256_bytes as _has
 from .mix_math import sum_channels
 
 _source = ContextVar("remix_source", default=None)
+_ownership = ContextVar("remix_dry_ownership", default=None)
 _fx = OrderedDict()
 _fx_lock = Lock()
 _MAX_FX_BYTES = 448 * 1024 * 1024
@@ -66,7 +67,7 @@ class MixCandidate:
     accepted: bool = False
 
 
-def _plan(pool, root, cred, bp, rate, qa):
+def _plan(pool, root, cred, bp, rate, qa, owner_run=None):
     """Speculate only after the request has supplied a complete project snapshot.
 
     Only the input reader opens committed files. Nothing writes to disk
@@ -80,10 +81,8 @@ def _plan(pool, root, cred, bp, rate, qa):
             or cred.get("generation_id") != root.name
             or not re.fullmatch(r"gen_\d{8}_\d{6}_[0-9a-f]{8}", root.name)):
         return None
-    # Versioned indexes need a matching receipt marker from the writer.
-    # Until that producer is mounted, render via checked local materialization
-    # rather than publishing a legacy credential that aliases a v1 index.
-    if active_owner_version(cred) is not None:
+    # Only the trusted publisher below may carry a versioned index alias.
+    if active_owner_version(cred) is not None and owner_run is None:
         return None
     digest = cred["dry_digest"]
     by_name = {spec.name: spec for spec in bp.tracks_mix}
@@ -111,7 +110,7 @@ def _plan(pool, root, cred, bp, rate, qa):
                              for x in [bed,*channels.values()] if x is not None):
         return None
     solo = any(s.solo for s in specs.values())
-    inputs = pool.submit(_verify_inputs, root, cred, specs, frames, missing)
+    inputs = pool.submit(_verify_inputs, root, cred, specs, frames, missing, owner_run)
     from .mix_math import automate_fader
     from .automation import master_bus
     # Share post-FX automation between WAV stem encoding and ordered bus summation.
@@ -179,14 +178,17 @@ def _plan(pool, root, cred, bp, rate, qa):
 
 
 @contextmanager
-def remix_source(root: Path | None, credential: dict | None, *, blueprint=None, rate=0, qa=None):
+def remix_source(root: Path | None, credential: dict | None, *, blueprint=None, rate=0, qa=None, owner_run=None):
     with ThreadPoolExecutor(max_workers=6, thread_name_prefix="mix-plan") as pool:
         from .live_recorder import pending
-        plan = _plan(pool, root, credential or {}, blueprint, rate, qa) if qa and not pending.get() else None
+        plan = (_plan(pool, root, credential or {}, blueprint, rate, qa, owner_run)
+                if qa and not pending.get() else None)
         token = _source.set((root, credential or {}, plan))
+        ownership_token = _ownership.set(owner_run)
         try:
             yield plan
         finally:
+            _ownership.reset(ownership_token)
             _source.reset(token)
 
 
@@ -232,8 +234,15 @@ def _source_handles(root, credential):
 
 
 @contextmanager
-def _dry_inputs(root, cred, names=None):
+def _dry_inputs(root, cred, names=None, owner_run=None):
     """Pin the wet generation and one same-project audio directory for a read."""
+    if owner_run is not None:
+        if root.name != cred.get("generation_id") or root.parent.name != "audio":
+            raise ValueError("Dry ownership source is not in the selected project")
+        with owner_run.verified_source(cred, names) as (audio, index):
+            with audio.directory((root.name, "stems")) as wet:
+                yield None, wet, index.generation, index, audio
+        return
     if active_owner_version(cred) is None:
         with _source_handles(root, cred) as (dry, wet, owner):
             yield dry, wet, owner, None, None
@@ -246,9 +255,9 @@ def _dry_inputs(root, cred, names=None):
             yield None, wet, index.generation, index, audio
 
 
-def _verify_inputs(root, cred, specs, frames, missing=()):
+def _verify_inputs(root, cred, specs, frames, missing=(), owner_run=None):
     """Read the immutable input generation while the commit worker checks the lease."""
-    with _dry_inputs(root, cred, specs) as (dry, wet, owner, index, audio), ExitStack() as reads:
+    with _dry_inputs(root, cred, specs, owner_run) as (dry, wet, owner, index, audio), ExitStack() as reads:
         if index is None:
             data = _read(dry, "index.json", 1024 * 1024)
             if _hash(data) != cred["dry_digest"]:
@@ -331,12 +340,13 @@ class DryCache:
         expected = credential.get("dry_digest")
         if not root or not expected:
             return None
+        owner_run = _ownership.get()
         try:
-            with _dry_inputs(root, credential, names) as (dry, wet, _, index, audio), ExitStack() as reads:
+            with _dry_inputs(root, credential, names, owner_run) as (dry, wet, _, index, audio), ExitStack() as reads:
                 read_owned = (reads.enter_context(open_leaves(audio, index, index.tracks.values()))
                               if index is not None else None)
                 return self._restore_pinned(dry, wet, credential, expected, names, frames,
-                                            index=index, audio=audio, read_owned=read_owned)
+                                            index=index, audio=audio, read_owned=read_owned, owner_run=owner_run)
         except DryOwnershipVersionError:
             raise
         except (OSError, RuntimeError, ValueError, KeyError, TypeError):
@@ -346,7 +356,7 @@ class DryCache:
             return None
 
     def _restore_pinned(self, dry, stems, credential, expected, names, frames, *,
-                        index=None, audio=None, read_owned=None):
+                        index=None, audio=None, read_owned=None, owner_run=None):
         if index is None:
             data = _read(dry, "index.json", 1024 * 1024)
             if _hash(data) != expected:
@@ -354,24 +364,31 @@ class DryCache:
             meta = json.loads(data)
             require_legacy_index(meta)
         else:
-            # The conservative non-speculative renderer materializes verified
-            # bytes. Its new index must describe these actual local files.
             meta = index.mutable_metadata()
-            for key in ("owner_schema", "track_owners", "take_owners"):
-                meta.pop(key, None)
-            data = _encode(meta)
-            expected = _hash(data)
+            if owner_run is None:
+                # A materializer must describe its actual local files, never
+                # publish an unmarked alias to the protected owner index.
+                for key in ("owner_schema", "track_owners", "take_owners"):
+                    meta.pop(key, None)
+                data = _encode(meta)
+                expected = _hash(data)
         if meta["key"] != self.key or set(meta["files"]) != set(names):
             if index is not None:
                 raise ValueError("Versioned dry source changed")
             return None
-        from .live_recorder import pending, copy_takes, wav as encode
+        from .live_recorder import pending, copy_takes, update_take_metadata, wav as encode
         edit = pending.get()
-        resolve_take = (lambda digest: read_owned_take(audio, index, digest)) if index is not None else None
-        if resolve_take is None:
-            copy_takes(dry, self.dir, meta, edit)
-        else:
-            copy_takes(dry, self.dir, meta, edit, read_verified_take=resolve_take)
+        clip = clip_digest = None
+        if owner_run is None:
+            resolve_take = (lambda digest: read_owned_take(audio, index, digest)) if index is not None else None
+            if resolve_take is None:
+                copy_takes(dry, self.dir, meta, edit)
+            else:
+                copy_takes(dry, self.dir, meta, edit, read_verified_take=resolve_take)
+        elif edit:
+            if owner_run.edit is None or owner_run.edit.track != edit["track"]:
+                raise ValueError("Dry edit does not match the staged proof")
+            _, clip, clip_digest = update_take_metadata(meta, edit)
 
         def restore_one(name):
             wet = _read(stems, f"{name}.wav", frames * 4 + 4096)
@@ -392,7 +409,8 @@ class DryCache:
                     raise ValueError("Invalid dry edit")
                 wav = encode(samples,self.rate)
                 meta["files"][name] = _hash(wav)
-            write_session_file(self.dir, f"dry/{name}.wav", lambda f: f.write(wav))
+            if owner_run is None or edit and name == edit["track"]:
+                write_session_file(self.dir, f"dry/{name}.wav", lambda f: f.write(wav))
             return samples
 
         restored = {}
@@ -401,9 +419,18 @@ class DryCache:
             for i, (name, samples) in enumerate(zip(names, pool.map(restore_one, names))):
                 report(.05 + .3 * i / len(names), f"校验干声 {i+1}/{len(names)}")
                 restored[name] = samples
-        if edit:
+        if owner_run is not None:
+            vocal = restored["vocal"].astype(np.float64)
+            vocal.flags.writeable = False
+            if edit:
+                expected = owner_run.write_edit(self.dir, index, meta, edit["track"], clip, clip_digest, vocal)
+            else:
+                owner_run.accept_alias(credential, index.generation, vocal)
+            self.dry_generation = owner_run.owner
+        elif edit:
             data = _encode(meta)
             expected = _hash(data)
+        if edit:
             edit["takes"] = {k:len(v) for k,v in meta.get("takes",{}).items()}
             # Reuse only channels independent of the changed input.
             with _fx_lock:
@@ -416,7 +443,8 @@ class DryCache:
                     _fx[(expected,*key[1:])] = samples
                 while sum(x.nbytes for x in _fx.values()) > _MAX_FX_BYTES:
                     _fx.popitem(last=False)
-        write_session_file(self.dir, "dry/index.json", lambda f: f.write(data))
+        if owner_run is None:
+            write_session_file(self.dir, "dry/index.json", lambda f: f.write(data))
         self.digest, self.hit = expected, True
         return restored, meta["kicks"]
 
@@ -428,12 +456,17 @@ class DryCache:
         if plan is None:
             return None
         report(.08, "校验干声与分轨 SHA-256")
+        owner_run = _ownership.get()
         try:
             key, owner, sources, *_ = plan.inputs.result()
         except (OSError, ValueError, KeyError, TypeError):
+            if owner_run is not None:
+                raise ValueError("干声来源校验失败，已保留原工程") from None
             self.rejected = True
             return None
         if key != self.key:
+            if owner_run is not None:
+                raise ValueError("编曲已改变，请先渲染完整母带")
             self.rejected = True
             return None
 
@@ -452,6 +485,8 @@ class DryCache:
             write_session_file(self.dir, "master.wav", lambda f: f.write(raw))
             plan.expected_stems = {n: task.result() for n, task in writes.items()}
         self.digest, self.dry_generation, self.hit = cred["dry_digest"], owner, True
+        if owner_run is not None:
+            owner_run.accept_alias(cred, owner)
         plan.accepted = True
         return plan
 
