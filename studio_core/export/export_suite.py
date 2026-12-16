@@ -21,15 +21,21 @@ import re
 import uuid
 import zipfile
 from contextlib import ExitStack
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import soundfile as sf
 
 from ..audio.engine_router import AudioEngineRouter
 from ..audio.offline_synth import DEFAULT_SAMPLE_RATE, canonical_pcm16_info
 from ..audio.remix import file_batch
 from ..audio_qa_gate import compute_blueprint_hash, run_audio_qa_gate
+from ..dry_ownership import (
+    MAX_INDEX_BYTES, active_owner_version, index_owner, open_leaves, read_active_index,
+    require_legacy_index,
+)
 from ..models import QAReport, SectionSpec, WishBlueprint, quarter_beats_per_bar, utc_now_iso
 from ..job_progress import report
 from .score import lyrics_lrc, musicxml
@@ -606,6 +612,78 @@ def _replace_directory_contents(parent, stage: str, target: str, stage_id, targe
     parent.remove(backup, expected=target_id, recursive=True)
 
 
+@dataclass(frozen=True)
+class OwnedReleaseSource:
+    receipt: tuple
+    generation_identity: tuple
+    vocal_wav: bytes = field(repr=False)
+    grid_json: bytes = field(repr=False)
+
+
+def _owned_release_key(credential):
+    stems = credential.get("stems") or {}
+    master = credential.get("master") or {}
+    return (
+        credential.get("generation_id"), credential.get("dry_generation"),
+        credential.get("dry_digest"), credential.get("blueprint_hash"),
+        credential.get("active_variant"), credential.get("sample_rate"),
+        credential.get("engine_mode"), master.get("sha256"),
+        tuple((name, record["sha256"]) for name, record in sorted(stems.items())),
+    )
+
+
+def prepare_owned_release_source(store, project):
+    """Capture physical dry inputs for release, without keeping a lock across publication."""
+    from .storyboard_grid import storyboard
+
+    cred = project.render_manifests.get("audio") or {}
+    version = active_owner_version(cred)
+    if version is None:
+        gen = cred.get("generation_id")
+        if not gen or cred.get("generation_dir") != "audio/" + str(gen):
+            return None
+        # Check the legacy candidate for a lost owner declaration before the
+        # caller can fall back to another wet source. Preserve old no-dry data.
+        owner = index_owner(cred)
+        with store.project_session(project.project_id, stable=True) as directory:
+            latest = store.load_project(project.project_id)
+            if (latest.revision != project.revision or latest.instance_id != project.instance_id
+                or latest._directory_identity != directory.identity
+                or project._directory_identity != directory.identity
+                or latest.render_manifests.get("audio") != cred):
+                raise ValueError("Audio source changed before release")
+            try:
+                with open_session_file(directory, f"audio/{owner}/dry/index.json",
+                                       max_bytes=MAX_INDEX_BYTES) as stream:
+                    raw = stream.read(MAX_INDEX_BYTES + 1)
+            except FileNotFoundError:
+                if cred.get("dry_digest"):
+                    raise ValueError("Release dry index is missing") from None
+                return None
+            if len(raw) > MAX_INDEX_BYTES or (cred.get("dry_digest") and sha256_bytes(raw) != cred["dry_digest"]):
+                raise ValueError("Release dry index changed")
+            data = json.loads(raw)
+            if not isinstance(data, dict):
+                raise ValueError("Release dry index is invalid")
+            require_legacy_index(data)
+        return None
+
+    with store.stable_audio_snapshot(project) as (current, audio):
+        if current.render_manifests.get("audio") != cred:
+            raise ValueError("Audio source changed before release")
+        index = read_active_index(audio, cred, expected_tracks=cred["stems"])
+        if not {"vocal", "bass", "drums"} <= index.tracks.keys():
+            raise ValueError("Release requires verified vocal, bass, and drum sources")
+        with audio.directory((cred["generation_id"],)) as wet:
+            generation_identity = wet.identity
+        vocal = index.tracks["vocal"]
+        with open_leaves(audio, index, (vocal,)) as read:
+            raw = read(vocal)
+        grid = storyboard(current.blueprint, credential=cred, owned_audio=(audio, index))
+        payload = json.dumps(grid, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+        return OwnedReleaseSource(_owned_release_key(cred), generation_identity, raw, payload)
+
+
 def export_project_bundle(
     blueprint: WishBlueprint,
     export_dir: str | Path,
@@ -619,6 +697,7 @@ def export_project_bundle(
     publish_in_place: bool = True,
     active_variant: str = "A",
     generation_id: str = "",
+    owned_source: OwnedReleaseSource | None = None,
 ) -> dict[str, Any]:
     """Exports full multi-format commercial song package using manifest-verified staging and strict release gating.
 
@@ -633,6 +712,14 @@ def export_project_bundle(
     slug = _slugify(blueprint.title)
     bp_hash = compute_blueprint_hash(blueprint)
     target_sr = int(sample_rate)
+    source_cred = source_render_credential or {}
+    version = active_owner_version(source_cred)
+    if version is not None:
+        if (owned_source is None or source_audio_dir is None
+            or owned_source.receipt != _owned_release_key(source_cred)):
+            raise ValueError("Versioned release requires its exact pinned dry source")
+    elif owned_source is not None:
+        raise ValueError("Unexpected dry ownership proof for a legacy release")
 
     paths = ExitStack()
     stage_pin = ExitStack()
@@ -664,6 +751,8 @@ def export_project_bundle(
                 except (OSError, ValueError):
                     reuse_reason = "audio_dir_missing_or_unsafe"
                 else:
+                    if owned_source is not None and source_handle.identity != owned_source.generation_identity:
+                        raise ValueError("Release wet generation identity changed")
                     ok, reason, verified_cred = verify_render_credential_detailed(
                         source_audio_dir,
                         expected_blueprint_hash=bp_hash,
@@ -696,6 +785,8 @@ def export_project_bundle(
                         reused_audio = True
 
         if not reused_audio:
+            if owned_source is not None:
+                raise ValueError("Versioned release cannot replace its verified audio source")
             router = audio_router or AudioEngineRouter()
             render_res = router.render_project_audio(
                 blueprint=blueprint,
@@ -735,7 +826,15 @@ def export_project_bundle(
         report(.86, "复核音频和三语咬合")
         # 2. Run 4-Gate deterministic QA audit against the freshly staged master.wav
         try:
-            qa_report = run_audio_qa_gate(blueprint=blueprint, audio_or_wav_path=stage_master, sample_rate=actual_sr, engine_mode=actual_engine)
+            qa_inputs = dict(blueprint=blueprint, audio_or_wav_path=stage_master,
+                             sample_rate=actual_sr, engine_mode=actual_engine)
+            if owned_source is not None:
+                dry, dry_rate = sf.read(io.BytesIO(owned_source.vocal_wav), dtype="float64", always_2d=True)
+                if (dry_rate != actual_sr or dry.shape != (export_credential["master"]["frames"], 2)
+                    or not np.isfinite(dry).all()):
+                    raise ValueError("Verified release dry vocal does not match the committed audio")
+                qa_inputs["dry_vocal"] = dry
+            qa_report = run_audio_qa_gate(**qa_inputs)
         except Exception as exc:
             raise QAEvaluationError(f"4-Gate QA evaluation raised an exception: {exc}") from exc
 
@@ -750,19 +849,22 @@ def export_project_bundle(
         safe_write_text_atomic(stage_dir, "score.musicxml", musicxml(blueprint))
         safe_write_text_atomic(stage_dir, "lyrics.lrc", lyrics_lrc(blueprint))
         from .storyboard_grid import storyboard
-        grid_cred = verified_cred if reused_audio else render_res
-        grid_root = src_root if reused_audio else stage_dir
-        owner = grid_cred.get("dry_generation")
-        if owner:
-            if not re.fullmatch(r"gen_\d{8}_\d{6}_[0-9a-f]{8}", owner):
-                raise ValueError("Invalid dry generation")
-            grid_root = grid_root.parent / owner
-        grid = storyboard(blueprint, grid_root, grid_cred)
-        if not grid_cred.get("dry_digest"):
-            from .storyboard_grid import impacts
-            from ..safe_fs import safe_read_bytes
-            grid["impact_peaks_ms"] = sorted({p for n in ("drums","bass")
-                for p in impacts(safe_read_bytes(stage_dir, f"stems/{n}.wav", max_bytes=256<<20))})
+        if owned_source is not None:
+            grid = json.loads(owned_source.grid_json)
+        else:
+            grid_cred = verified_cred if reused_audio else render_res
+            grid_root = src_root if reused_audio else stage_dir
+            owner = grid_cred.get("dry_generation")
+            if owner:
+                if not re.fullmatch(r"gen_\d{8}_\d{6}_[0-9a-f]{8}", owner):
+                    raise ValueError("Invalid dry generation")
+                grid_root = grid_root.parent / owner
+            grid = storyboard(blueprint, grid_root, grid_cred)
+            if not grid_cred.get("dry_digest"):
+                from .storyboard_grid import impacts
+                from ..safe_fs import safe_read_bytes
+                grid["impact_peaks_ms"] = sorted({p for n in ("drums","bass")
+                    for p in impacts(safe_read_bytes(stage_dir, f"stems/{n}.wav", max_bytes=256<<20))})
         safe_write_text_atomic(stage_dir,"beat_grid_storyboard.json",json.dumps(grid,ensure_ascii=False))
         midi_bytes = build_blueprint_midi_bytes(blueprint)
         safe_write_via_callback_atomic(stage_dir, "song.mid", lambda fh: fh.write(midi_bytes))
