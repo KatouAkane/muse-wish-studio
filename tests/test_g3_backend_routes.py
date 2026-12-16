@@ -77,6 +77,7 @@ POST /api/projects/{pid}/takes 200 takes async
 GET /api/projects/{pid}/vocal-pitch 200 pitch sync
 POST /api/projects/{pid}/vocal-tune 200 tune sync
 POST /api/projects/{pid}/wide-vocal-pocket 200 wide_pocket sync
+POST /api/projects/{pid}/retained-harmony 200 retained_harmony async
 POST /api/projects/{pid}/convert-recording 200 convert sync
 POST /api/wish/import-character-dna 200 dna async
 GET /api/wish/locked-reference/{filename} 200 reference sync
@@ -97,6 +98,7 @@ LOCAL_SETTINGS_ROUTES = {
     "GET /api/projects/{pid}/vocal-pitch",
     "POST /api/projects/{pid}/vocal-tune",
     "POST /api/projects/{pid}/wide-vocal-pocket",
+    "POST /api/projects/{pid}/retained-harmony",
     "POST /api/projects/{pid}/convert-recording",
     "POST /api/wish/import-character-dna",
     "GET /api/wish/locked-reference/{filename}",
