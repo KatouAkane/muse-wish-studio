@@ -9,6 +9,8 @@ if (!existsSync(new URL('../../' + tsc, import.meta.url))) {
 }
 
 for (const args of [
+  [tsc, '-p', 'frontend/tsconfig.contracts.json'],
+  [tsc, '-p', 'frontend/tsconfig.json'],
   [tsc, '-p', 'plugin/tsconfig.json'],
   ['plugin/scripts/build-ui.mjs', '--check'],
   ['plugin/tests/smoke_mcp.mjs'],
@@ -16,4 +18,5 @@ for (const args of [
   const run = spawnSync(process.execPath, args, { cwd: root, stdio: 'inherit', env: { ...process.env, MUSEWISH_WORKSPACE: root } });
   if (run.error) throw run.error;
   if (run.status !== 0) throw new Error('Frontend verification failed: ' + args.join(' '));
+  if (args[0] === tsc) console.log('TypeScript checked ' + args[2]);
 }
