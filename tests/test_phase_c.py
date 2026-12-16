@@ -136,7 +136,9 @@ assert.equal(d.calls[1][0],.26);
         start=perf_counter()
         x=automate_fader(wet,44100,bp,"chords")
         bus=sum_channels(wet,[(x,1.,1.)]+[(wet,.1,.1)]*8)
-        self.assertLess(perf_counter()-start,.5)
+        elapsed = perf_counter() - start
+        print(f"[G3] Existing 54s nine-track hot DSP loop: {elapsed * 1000:.3f} ms (limit 500 ms)", flush=True)
+        self.assertLess(elapsed,.5)
         self.assertGreater(bus[-1,1],bus[0,1])
         self.assertEqual(wet[0,0],1)
         bp.automation_lanes["chords"]["reverb_send"]=points
