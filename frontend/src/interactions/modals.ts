@@ -154,7 +154,7 @@ export function installModals(scope: StudioRuntime): Pick<InteractionPorts, "ope
     const label=byId("tier-recommend"), picker=byId("engine-tier");
     if(label) label.textContent="AI 模型显存 · "+(info?.hardware_gb||0)+" GB / 推荐 Tier "+(info?.recommended_tier??0);
     if(picker) picker.value=String(info?.providers?.tier??-1);
-    for(const [id,key] of [["gpu_token","gpu"],["llm_key","llm"]]){
+    for(const [id,key] of [["gpu_token","gpu"],["llm_key","llm"]] as const){
       const input=byId(id);
       if(input) input.placeholder=info?.providers?.[key]?.mask||"尚未配置";
     }
