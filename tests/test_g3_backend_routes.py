@@ -40,9 +40,9 @@ POST /api/lead-sheet/{mode} 200 preview_sheet sync
 GET /api/engines/status 200 get_engines_status sync
 POST /api/engines/free-vram 200 free_engines_vram sync
 POST /api/engines/idle-policy 200 update_engines_idle_policy sync
+GET /api/samples/user-region 200 sample_user_region sync
 GET /api/ui-focus 200 get_ui_focus_state sync
 POST /api/ui-focus 200 report_ui_focus_state sync
-GET /api/samples/user-region 200 sample_user_region sync
 GET /api/live-events/poll 200 poll_live_events sync
 GET /api/live-events 200 stream_live_events async
 GET /api/projects 200 list_projects sync
