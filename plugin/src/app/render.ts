@@ -112,7 +112,7 @@ function renderGateDashboard(ap: SidebarProject) {
     el(
       'div',
       { className: 'mw-card-head' },
-      el('span', { className: 'mw-card-title' }, '防倒字与 4-Gate QA 评分'),
+      el('span', { className: 'mw-card-title' }, '防倒字与 G1–G5 QA（G5 适用时）'),
       el(
         'button',
         {
@@ -143,9 +143,9 @@ function renderGateDashboard(ap: SidebarProject) {
       el(
         'div',
         { className: 'mw-kpi' },
-        el('span', { className: 'mw-kpi-label' }, '4-Gate 综合分'),
+        el('span', { className: 'mw-kpi-label' }, '适用 QA 综合分'),
         el('span', { className: `mw-kpi-val ${overallTone}` }, qa ? `${qa.overall_score}` : '待测'),
-        el('span', { className: 'mw-kpi-sub' }, qa ? (qa.passed ? '全部门禁 PASS ✓' : '存在待优化门禁') : '点击右上角渲染审计')
+        el('span', { className: 'mw-kpi-sub' }, qa ? (qa.passed ? '已评估门禁通过 ✓' : '存在待优化门禁') : '点击右上角渲染审计')
       )
     ),
     qa &&
@@ -153,8 +153,12 @@ function renderGateDashboard(ap: SidebarProject) {
         'div',
         { className: 'mw-gate-bars' },
         gateEntries.map(({ key, g }) => {
-          const sc = Number(g?.score ?? 0);
-          const tone = scoreTone(sc, g?.passed);
+          if (!g) {
+            return el('div', { className: 'mw-gate-row' },
+              el('div', { className: 'mw-gate-top' }, el('span', null, key), el('span', null, '未评估')));
+          }
+          const sc = Number(g.score ?? 0);
+          const tone = scoreTone(sc, g.passed);
           return el(
             'div',
             { className: 'mw-gate-row', title: g?.summary || '' },
