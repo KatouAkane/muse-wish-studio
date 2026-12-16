@@ -61,10 +61,29 @@ jobs:
           [[ $(git rev-parse --verify "$g1^{commit}" 2>/dev/null) == "$g1" ]]
           echo 'Pinned G1 benchmark control verified.'
       - run: python3 -B scripts/check_portable.py
-      - name: G6 synthetic performance-edit preflight
-        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dot/g6-muse-m1' }}
+      - name: G6 paired synthetic performance edits
+        if: >-
+          github.repository == 'KatouAkane/muse-wish-studio-dot' &&
+          github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dot/g6-muse-m1'
         env:
-          PYTHONHASHSEED: '42'
+          GIT_TERMINAL_PROMPT: '0'
         run: |
-          python3 -B scripts/benchmark_performance_edit.py --mode punch --runs 2
-          python3 -B scripts/benchmark_performance_edit.py --mode vocal-tune --runs 2
+          set -euo pipefail
+          [[ "$GITHUB_SERVER_URL" == 'https://github.com' && "$GITHUB_REPOSITORY" == 'KatouAkane/muse-wish-studio-dot' ]]
+          [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' && "$GITHUB_REF" == 'refs/heads/dot/g6-muse-m1' ]]
+          [[ $(git rev-parse --show-toplevel 2>/dev/null) == "$GITHUB_WORKSPACE" ]]
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ && $(git rev-parse --verify 'HEAD^{commit}' 2>/dev/null) == "$GITHUB_SHA" ]]
+          origin=$(git remote get-url --all origin 2>/dev/null)
+          case "$origin" in
+            'https://github.com/KatouAkane/muse-wish-studio-dot'|'https://github.com/KatouAkane/muse-wish-studio-dot.git') ;;
+            *) echo 'Unapproved G6 benchmark Git origin.' >&2; exit 1 ;;
+          esac
+          g3=70f01c1a884e394350507ec8b4e9b57b7815ef1e
+          if ! git cat-file -e "$g3^{commit}" 2>/dev/null; then
+            if ! git -c credential.helper= -c http.extraheader= -c http.https://github.com/.extraheader= -c http.followRedirects=false \
+              fetch --quiet --no-tags --no-recurse-submodules --no-write-fetch-head --depth=1 origin "$g3" >/dev/null 2>&1; then
+              echo 'Unable to fetch approved immutable G3 control.' >&2; exit 1
+            fi
+          fi
+          [[ $(git rev-parse --verify "$g3^{commit}" 2>/dev/null) == "$g3" ]]
+          python3 -I -B scripts/benchmark_performance_edit.py --paired --runs 24
