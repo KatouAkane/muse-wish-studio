@@ -7,7 +7,7 @@ import numpy as np
 import soundfile as sf
 from scipy.signal import resample_poly
 from scipy.ndimage import gaussian_filter1d
-from ..dry_ownership import open_leaves, read_owned_take, require_legacy_index
+from ..dry_ownership import open_leaves, read_active_index, read_owned_take, require_legacy_index
 from ..safe_fs import sha256_bytes, open_session_file, write_session_file
 
 pending = ContextVar("live_edit", default=None)
@@ -94,8 +94,8 @@ def punch(original, clip, start, sr):
     return y
 
 
-def copy_takes(dry, dest, meta, edit, *, read_verified_take=None):
-    """Carry only referenced content-addressed clips into the new dry owner."""
+def update_take_metadata(meta, edit):
+    """Keep original punch edges and three retained takes per track/section."""
     takes=meta.get("takes",{})
     if edit and edit.get("edges"):
         meta.setdefault("punch_edges",{})[edit["key"]]=edit["edges"]
@@ -107,6 +107,12 @@ def copy_takes(dry, dest, meta, edit, *, read_verified_take=None):
         meta["takes"]=takes
     new_clip=(edit or {}).get("clip")
     new_hash=sha256_bytes(new_clip) if new_clip else None
+    return takes, new_clip, new_hash
+
+
+def copy_takes(dry, dest, meta, edit, *, read_verified_take=None):
+    """Carry only referenced content-addressed clips into a materialized dry owner."""
+    takes, new_clip, new_hash = update_take_metadata(meta, edit)
     for digest in {v for row in takes.values() for v in row}:
         if not re.fullmatch("[a-f0-9]{64}",digest):
             raise ValueError("Invalid take")
@@ -123,23 +129,47 @@ def copy_takes(dry, dest, meta, edit, *, read_verified_take=None):
         write_session_file(dest,"dry/"+rel,lambda f:f.write(raw))
 
 
+def _read_pinned_track(audio, owned, track, key="", take=0):
+    meta = owned.mutable_metadata()
+    if track not in owned.tracks:
+        raise ValueError("未知录音轨")
+    if take:
+        row = meta.get("takes", {}).get(key, [])
+        if not 1 <= take <= len(row):
+            raise ValueError("未找到该遍录音")
+        return read_owned_take(audio, owned, row[take - 1]), meta
+    leaf = owned.tracks[track]
+    with open_leaves(audio, owned, (leaf,)) as read:
+        return read(leaf), meta
+
+
+def capture_symbolic_edit(store, project, credential, track, prior_take=None):
+    """Read physical edit inputs under the current project lock; do no DSP inside it."""
+    from ._dry_owner_edit import DryEditSource
+
+    with store.stable_audio_snapshot(project) as (current, audio):
+        if current.render_manifests.get("audio") != credential:
+            raise ValueError("Dry edit source changed")
+        index = read_active_index(audio, credential, expected_tracks=credential["stems"])
+        source = DryEditSource.capture(current, credential, track, index)
+        raw, meta = _read_pinned_track(audio, index, track)
+        clip = _read_pinned_track(audio, index, track, *prior_take)[0] if prior_take is not None else None
+
+    def decode_owned(data):
+        frames, rate = sf.read(io.BytesIO(data), dtype="float32", always_2d=True)
+        if rate != credential["sample_rate"] or frames.shape[1] != 2 or not np.isfinite(frames).all():
+            raise ValueError("Invalid dry performance input")
+        return frames
+
+    return source, decode_owned(raw), meta, decode_owned(clip) if clip is not None else None
+
+
 def read_dry(root, cred, track, key="", take=0):
     from .remix import _dry_inputs, _read
     import json
     with _dry_inputs(root, cred) as (dry, _, _, owned, audio):
         if owned is not None:
-            meta = owned.mutable_metadata()
-            if track not in owned.tracks:
-                raise ValueError("未知录音轨")
-            if take:
-                row = meta.get("takes", {}).get(key, [])
-                if not 1 <= take <= len(row):
-                    raise ValueError("未找到该遍录音")
-                data = read_owned_take(audio, owned, row[take - 1])
-            else:
-                leaf = owned.tracks[track]
-                with open_leaves(audio, owned, (leaf,)) as read:
-                    data = read(leaf)
+            data, meta = _read_pinned_track(audio, owned, track, key, take)
             return sf.read(io.BytesIO(data), dtype="float32", always_2d=True)[0], meta
         index=_read(dry,"index.json",1<<20)
         if sha256_bytes(index)!=cred["dry_digest"]:
