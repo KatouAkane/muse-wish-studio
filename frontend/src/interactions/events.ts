@@ -311,7 +311,7 @@ export function installEvents(scope: StudioRuntime): Pick<InteractionPorts, "bin
 
     byId("sheet-mode")?.addEventListener("change",()=>engrave());
     byId("live-leadsheet-paper")?.addEventListener("click",e=>{
-      const el=(e?.target as HTMLInputElement)?.closest?.("[data-token]");
+      const el=(e?.target as Element | null)?.closest?.<HTMLElement | SVGElement>("[data-token]");
       const sec=getBlueprint()?.sections?.[el?.dataset?.section];
       const tok=sec?.lyric_tokens?.[el?.dataset?.token];
       if(tok && !sec?.locked) editToken(tok);
@@ -346,7 +346,7 @@ export function installEvents(scope: StudioRuntime): Pick<InteractionPorts, "bin
       }
       await providerRequest("",fields);
     });
-    byId("provider-panel")?.querySelectorAll?.("[data-probe]")?.forEach(button=>
+    byId("provider-panel")?.querySelectorAll?.<HTMLButtonElement>("[data-probe]")?.forEach(button=>
       button?.addEventListener("click",()=>{
         const op=button?.dataset?.probe;
         if(op!=="shutdown"||global.confirm?.("释放远程运行时会结束当前任务，确认继续？")) providerRequest("/"+op);
@@ -462,7 +462,7 @@ export function installEvents(scope: StudioRuntime): Pick<InteractionPorts, "bin
       const delta = Number(byId("rewish-energy-delta")?.value || 0);
       const chordsRaw = (byId("rewish-chords-input")?.value || "").trim();
       const lyricsRaw = (byId("rewish-lyrics-input")?.value || "").trim();
-      const opts = {};
+      const opts: { energy_delta?: number; new_chord_symbols?: string[]; new_lyrics_lines?: string[] } = {};
       if (delta !== 0) opts.energy_delta = delta;
       if (chordsRaw) {
         opts.new_chord_symbols = chordsRaw.split(/[,，\s]+/).map((x) => x.trim()).filter(Boolean);
