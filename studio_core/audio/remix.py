@@ -15,6 +15,10 @@ from threading import Lock
 import numpy as np
 import soundfile as sf
 
+from ..dry_ownership import (
+    DryOwnershipVersionError, active_owner_version, open_leaves, read_active_index,
+    read_owned_take, require_legacy_index,
+)
 from ..job_progress import report
 from ..safe_fs import directory_session, open_session_file, sha256_bytes as _hash, write_session_file, read_for_digest
 from .mix_math import sum_channels
@@ -75,6 +79,11 @@ def _plan(pool, root, cred, bp, rate, qa):
             or cred.get("sample_rate") != rate
             or cred.get("generation_id") != root.name
             or not re.fullmatch(r"gen_\d{8}_\d{6}_[0-9a-f]{8}", root.name)):
+        return None
+    # Versioned indexes need a matching receipt marker from the writer.
+    # Until that producer is mounted, render via checked local materialization
+    # rather than publishing a legacy credential that aliases a v1 index.
+    if active_owner_version(cred) is not None:
         return None
     digest = cred["dry_digest"]
     by_name = {spec.name: spec for spec in bp.tracks_mix}
@@ -222,24 +231,50 @@ def _source_handles(root, credential):
         yield dry, wet, owner
 
 
+@contextmanager
+def _dry_inputs(root, cred, names=None):
+    """Pin the wet generation and one same-project audio directory for a read."""
+    if active_owner_version(cred) is None:
+        with _source_handles(root, cred) as (dry, wet, owner):
+            yield dry, wet, owner, None, None
+        return
+    if root.name != cred.get("generation_id") or root.parent.name != "audio":
+        raise ValueError("Active dry owner isn't in the selected audio project")
+    with directory_session(root.parent) as audio:
+        index = read_active_index(audio, cred, expected_tracks=names)
+        with audio.directory((root.name, "stems")) as wet:
+            yield None, wet, index.generation, index, audio
+
+
 def _verify_inputs(root, cred, specs, frames, missing=()):
     """Read the immutable input generation while the commit worker checks the lease."""
-    with _source_handles(root, cred) as (dry, wet, owner):
-        data = _read(dry, "index.json", 1024 * 1024)
-        if _hash(data) != cred["dry_digest"]:
-            raise ValueError("Dry index changed")
-        meta = json.loads(data)
-        if set(meta["files"]) != set(specs):
-            raise ValueError("Dry track list changed")
+    with _dry_inputs(root, cred, specs) as (dry, wet, owner, index, audio), ExitStack() as reads:
+        if index is None:
+            data = _read(dry, "index.json", 1024 * 1024)
+            if _hash(data) != cred["dry_digest"]:
+                raise ValueError("Dry index changed")
+            meta = json.loads(data)
+            require_legacy_index(meta)
+            if set(meta["files"]) != set(specs):
+                raise ValueError("Dry track list changed")
+        else:
+            meta = index.mutable_metadata()
+            read_owned = reads.enter_context(open_leaves(audio, index, index.tracks.values()))
 
         def check_dry(n):
-            with open_session_file(dry,n+".wav") as f:
-                raw = read_for_digest(f,limit=frames*8+4096)
-            if _hash(raw) != meta["files"][n]:
-                raise ValueError("Dry SHA-256 mismatch")
+            if index is not None:
+                raw = read_owned(index.tracks[n], frames * 8 + 4096)
+            else:
+                with open_session_file(dry, n + ".wav") as f:
+                    raw = read_for_digest(f, limit=frames * 8 + 4096)
+                if _hash(raw) != meta["files"][n]:
+                    raise ValueError("Dry SHA-256 mismatch")
             if n == "vocal" or n in missing:
                 dtype = "float64" if n in missing else "float32"
-                return sf.read(io.BytesIO(raw), dtype=dtype, always_2d=True)[0]
+                samples, sr = sf.read(io.BytesIO(raw), dtype=dtype, always_2d=True)
+                if index is not None and (samples.shape != (frames, 2) or sr != cred.get("sample_rate")):
+                    raise ValueError("Mismatched owned dry stem PCM")
+                return samples
 
         def read_stem(n):
             raw = _read(wet, n + ".wav", frames * 4 + 4096)
@@ -297,32 +332,57 @@ class DryCache:
         if not root or not expected:
             return None
         try:
-            with _source_handles(root, credential) as (dry, wet, _):
-                return self._restore_pinned(dry, wet, credential, expected, names, frames)
+            with _dry_inputs(root, credential, names) as (dry, wet, _, index, audio), ExitStack() as reads:
+                read_owned = (reads.enter_context(open_leaves(audio, index, index.tracks.values()))
+                              if index is not None else None)
+                return self._restore_pinned(dry, wet, credential, expected, names, frames,
+                                            index=index, audio=audio, read_owned=read_owned)
+        except DryOwnershipVersionError:
+            raise
         except (OSError, RuntimeError, ValueError, KeyError, TypeError):
             from .live_recorder import pending
-            if pending.get() or credential.get("performance"):
+            if pending.get() or credential.get("performance") or "dry_owner_schema" in credential:
                 raise ValueError("实录来源校验失败，已保留原工程") from None
             return None
 
-    def _restore_pinned(self, dry, stems, credential, expected, names, frames):
-        data = _read(dry, "index.json", 1024 * 1024)
-        if _hash(data) != expected:
-            return None
-        meta = json.loads(data)
+    def _restore_pinned(self, dry, stems, credential, expected, names, frames, *,
+                        index=None, audio=None, read_owned=None):
+        if index is None:
+            data = _read(dry, "index.json", 1024 * 1024)
+            if _hash(data) != expected:
+                return None
+            meta = json.loads(data)
+            require_legacy_index(meta)
+        else:
+            # The conservative non-speculative renderer materializes verified
+            # bytes. Its new index must describe these actual local files.
+            meta = index.mutable_metadata()
+            for key in ("owner_schema", "track_owners", "take_owners"):
+                meta.pop(key, None)
+            data = _encode(meta)
+            expected = _hash(data)
         if meta["key"] != self.key or set(meta["files"]) != set(names):
+            if index is not None:
+                raise ValueError("Versioned dry source changed")
             return None
         from .live_recorder import pending, copy_takes, wav as encode
         edit = pending.get()
-        copy_takes(dry, self.dir, meta, edit)
+        resolve_take = (lambda digest: read_owned_take(audio, index, digest)) if index is not None else None
+        if resolve_take is None:
+            copy_takes(dry, self.dir, meta, edit)
+        else:
+            copy_takes(dry, self.dir, meta, edit, read_verified_take=resolve_take)
 
         def restore_one(name):
             wet = _read(stems, f"{name}.wav", frames * 4 + 4096)
             if _hash(wet) != credential["stems"][name]["sha256"]:
                 raise ValueError("Stale wet stem")
-            wav = _read(dry, f"{name}.wav", frames * 8 + 4096)
-            if _hash(wav) != meta["files"][name]:
-                raise ValueError("Stale dry stem")
+            if index is not None:
+                wav = read_owned(index.tracks[name], frames * 8 + 4096)
+            else:
+                wav = _read(dry, f"{name}.wav", frames * 8 + 4096)
+                if _hash(wav) != meta["files"][name]:
+                    raise ValueError("Stale dry stem")
             samples, sr = sf.read(io.BytesIO(wav), dtype="float32", always_2d=True)
             if samples.shape != (frames, 2) or sr != self.rate:
                 raise ValueError("Mismatched dry stem format")
