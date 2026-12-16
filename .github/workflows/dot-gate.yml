@@ -34,6 +34,32 @@ jobs:
           node-version: "22"
       - run: python3 -m pip install --upgrade pip fastapi uvicorn python-multipart numpy scipy soundfile pypinyin httpx
       - run: npm ci --prefix plugin
+      - name: Materialize fixed G1 control for the authorized G6 ref
+        if: >-
+          github.repository == 'KatouAkane/muse-wish-studio-dot' &&
+          (((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/dot/g6-muse-m1') ||
+          (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'dot/g6-muse-m1' && github.base_ref == 'main'))
+        env:
+          G6_REF: ${{ github.head_ref || github.ref_name }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          set -euo pipefail
+          [[ "$G6_REF" == 'dot/g6-muse-m1' && $(git rev-parse --show-toplevel 2>/dev/null) == "$GITHUB_WORKSPACE" ]]
+          origin=$(git remote get-url --all origin 2>/dev/null)
+          case "$origin" in
+            'https://github.com/KatouAkane/muse-wish-studio-dot'|'https://github.com/KatouAkane/muse-wish-studio-dot.git') ;;
+            *) echo 'Unapproved G6 benchmark Git origin.' >&2; exit 1 ;;
+          esac
+          g1=273b6ec3a3ffbcf853f665abe277986f0f1fbb1f
+          if ! git cat-file -e "$g1^{commit}" 2>/dev/null; then
+            if ! git -c credential.helper= -c http.extraheader= -c http.https://github.com/.extraheader= \
+              fetch --quiet --no-tags --no-recurse-submodules --no-write-fetch-head --depth=1 origin "$g1" >/dev/null 2>&1; then
+              echo 'Unable to fetch approved immutable G1 control.' >&2; exit 1
+            fi
+          fi
+          [[ $(git rev-parse --verify "$g1^{commit}" 2>/dev/null) == "$g1" ]]
+          echo 'Pinned G1 benchmark control verified.'
       - run: python3 -B scripts/check_portable.py
       - name: G6 synthetic performance-edit preflight
         if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dot/g6-muse-m1' }}
