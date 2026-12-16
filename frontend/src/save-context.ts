@@ -1,5 +1,5 @@
 // Migrated from 273b6ec frontend/studio.js:1098–1294.
-import type {Blueprint,ConflictModel,Project,SaveContext,SaveQueue,Section,StudioHttpError,WireRecord} from './types.js';
+import type {Blueprint,ConflictModel,ConflictSummary,Project,SaveContext,SaveQueue,Section,StudioHttpError,WireRecord} from './types.js';
 export function createSaveContext():SaveContext {
   const _saveQueue:SaveQueue = {
     projectId: null,
@@ -123,7 +123,7 @@ export function _formatFieldValue(field:string,val:WireRecord|string|number|bool
       if (val && typeof val === "object") {
         const melN = Array.isArray(val.melody_notes) ? val.melody_notes.length : 0;
         const lyrN = Array.isArray(val.lyrics_lines) ? val.lyrics_lines.length : 0;
-        const drumHits = Object.values(val.drum_grid || {}).reduce(
+        const drumHits = Object.values(val.drum_grid || {}).reduce<number>(
           (acc, steps) => acc + (Array.isArray(steps) ? steps.filter(Boolean).length : 0),
           0
         );
@@ -151,7 +151,7 @@ export function _getBlueprintForVariant(project:Project,variantKey:string):Bluep
     return project.blueprint || project.variants?.[variantKey] || null;
   }
 
-export function _summarizeConflictForApi(conflict:ConflictModel):WireRecord|null {
+export function _summarizeConflictForApi(conflict:ConflictModel):ConflictSummary|null {
     if (!conflict) return null;
     return {
       projectId: conflict.projectId,
