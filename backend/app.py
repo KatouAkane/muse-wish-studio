@@ -32,6 +32,7 @@ from starlette.formparsers import MultiPartException
 
 from studio_core import __version__ as CORE_VERSION
 from studio_core.audio import DEFAULT_SAMPLE_RATE, AudioEngineRouter, hum_to_blueprint
+from studio_core.audio.user_sample_registry import UserRegionRegistry
 from studio_core.audio_qa_gate import compute_blueprint_hash, evaluate_g4_prosody_and_lyrics, run_audio_qa_gate
 from studio_core.export import (
     QAEvaluationError,
@@ -128,6 +129,7 @@ from ._api_helpers import (
     _rewrite_path_base,
 )
 from ._routes_catalog import register_catalog_routes, register_live_routes, register_sample_routes
+from ._routes_user_samples import register_user_region_route
 from ._routes_composition import register_composition_routes
 from ._routes_delivery import register_artifact_routes, register_delivery_routes
 from ._routes_ingest import register_ingestion_routes
@@ -589,6 +591,9 @@ def create_app(
         return str(listed[0]["project_id"])
 
     local_settings = register_catalog_routes(app.router, store, pack_reg, model_router, audio_router, frontend_dir)
+    configured_models = os.environ.get("MUSEWISH_MODELS_DIR") if not workspace_root else None
+    sample_root = Path(configured_models or (data_root / ".phase2_models")) / "Samples"
+    register_user_region_route(app.router, UserRegionRegistry(sample_root), local_settings)
     register_live_routes(app.router, store, copilot_hub)
     get_project, _snapshot_for_edit = register_project_routes(app.router, store, model_router)
     register_composition_routes(
