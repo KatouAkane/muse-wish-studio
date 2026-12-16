@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { synth } from './synth.js';
 import type { SidebarProject, SidebarSection, SidebarSnapshot, SidebarToolResults } from './contracts.js';
 
-export const app = new App({ name: '音愿迷你调音台', version: '1.0.0' }, {});
+export const app = new App({ name: '音愿迷你调音台', version: '5.0.0' }, {});
 
 export const QUICK_REFINE_PRESETS = [
   '把此段副歌做得更燃并加入爵士七九替代和弦',
@@ -201,12 +201,12 @@ export async function handleRunQa() {
   const pid = state.snapshot?.active_project_id;
   if (!pid) return;
   try {
-    const snap = await callServer('musewish_run_qa', { projectId: pid }, '运行四维 QA 门禁...');
+    const snap = await callServer('musewish_run_qa', { projectId: pid }, '运行适用的 G1–G5 QA 门禁...');
     if (snap) {
       applySnapshot(snap);
       const passed = snap.active_project?.qa_report?.passed;
       const score = snap.active_project?.qa_report?.overall_score;
-      showToast(passed ? `四维 QA 通过（${score}/100）` : `QA 检出待优化项（${score}/100）`, passed ? 'ok' : 'err');
+      showToast(passed ? `适用 QA 门禁通过（${score}/100）` : `QA 检出待优化项（${score}/100）`, passed ? 'ok' : 'err');
     }
   } catch (err) {
     showToast(`QA 执行失败：${err.message}`, 'err');
@@ -339,7 +339,7 @@ function buildSectionRefinePrompt(ap: SidebarProject, sec: SidebarSection, custo
     `- **当前和弦**：${chordsStr}`,
     `- **当前歌词**：${lyricsStr}`,
     `- **当前防倒字状态**：本段冲突音节=${sec.prosody_conflict_count}，全曲咬合分=${ap.prosody_overview?.prosody_score ?? '未测'}`,
-    sec.locked ? `- 注意：该段落当前处于 locked 锁定状态，请先提示或按我的明确要求解锁后再改写。` : `- 请仅针对 \`${sec.id}\` 执行 \`studio_cli.py rewish\`（必要时附带去 AI 匠气的新歌词）并重新渲染过 4-Gate QA，完成后调用 \`open_musewish_console\` 刷新侧栏供我试听。`,
+    sec.locked ? `- 注意：该段落当前处于 locked 锁定状态，请先提示或按我的明确要求解锁后再改写。` : `- 请仅针对 \`${sec.id}\` 执行 \`studio_cli.py rewish\`（必要时附带去 AI 匠气的新歌词）并重新渲染运行适用的 G1–G5 QA，完成后调用 \`open_musewish_console\` 刷新侧栏供我试听。`,
   ].join('\n');
 }
 
