@@ -1,9 +1,13 @@
 """Real application local SFZ routing with disposable, independent sample banks."""
+from base64 import b64encode
 import hashlib
 from io import BytesIO
+import json
 import os
 from pathlib import Path
+import re
 import struct
+import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -158,3 +162,27 @@ class UserSfzTests(unittest.TestCase):
             self.assertEqual(invalid.status_code, 404)
             self.assertEqual(invalid.json(), {"detail": "No matching audition sample"})
             self.assertNotIn(str(root), invalid.text)
+
+    def test_served_synth_uses_next_note_without_waiting_for_private_sample(self):
+        root = self.root / "mounted_synth"
+        samples = fixture(root, 777)
+        with patch.dict(os.environ, {"MUSEWISH_DATA_ROOT": str(root),
+                                     "MUSEWISH_MODELS_DIR": str(samples.parent)}):
+            app = create_app(projects_dir=root / "projects", packs_dir=ROOT / "packs")
+        with TestClient(app, base_url=BASE, client=("127.0.0.1", 53133)) as api:
+            page = api.get("/")
+            self.assertEqual(page.status_code, 200)
+            urls = re.findall(r'<script defer src="(/web_synth\.js\?v=[A-Za-z0-9.]+)"></script>', page.text)
+            self.assertEqual(len(urls), 1)
+            script = api.get(urls[0])
+            self.assertEqual(script.status_code, 200)
+            self.assertEqual(script.headers["cache-control"], "no-cache")
+            self.assertEqual(script.content, (ROOT / "frontend/web_synth.js").read_bytes())
+            packets = []
+            for rr in range(2):
+                result = self.region(api, rr=rr)
+                self.assertEqual(result.status_code, 200)
+                packets.append({"headers": dict(result.headers), "wav": b64encode(result.content).decode("ascii")})
+        payload = {"served_js": b64encode(script.content).decode("ascii"), "script_url": urls[0], "samples": packets}
+        subprocess.run(["node", str(ROOT / "tests/g6_user_sfz_browser.cjs")], check=True, cwd=ROOT,
+                       input=json.dumps(payload), encoding="utf-8", timeout=25)
