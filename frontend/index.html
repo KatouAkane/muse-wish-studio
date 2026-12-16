@@ -475,6 +475,13 @@
             <div class="d-row"><label>自然修音 <output id="pitch-pct">65%</output> <input type="range" min="0" max="100" value="65" id="pitch-strength"></label>
             <button class="btn-aurora" id="pitch-section">应用本段</button><button class="btn-subtle" id="pitch-all">全曲</button>
             <small id="pitch-note">上下拖动音块移调</small></div>
+            <div id="local-vocal-fx" hidden><div class="d-row">
+              <button class="btn-subtle" type="button" id="wide-pocket-apply" disabled>宽频避让 · 全曲和弦</button>
+              <button class="btn-subtle" type="button" id="harmony-check" disabled>核对本段留存主唱</button>
+              <select class="daw-select" id="harmony-take" aria-label="选择本段留存主唱" disabled><option value="">选择留存录音</option></select>
+              <button class="btn-subtle" type="button" id="harmony-apply" disabled>应用本段单音和声</button>
+              <small id="local-vocal-fx-status" role="status" aria-live="polite"></small>
+            </div></div>
             <div class="pitch-scroll"><canvas id="pitch-canvas"></canvas></div>
             <audio id="pitch-player" controls></audio>
           </div>
@@ -893,7 +900,7 @@
   </div>
   <script defer src="/web_synth.js?v=4.0e"></script>
   <script defer src="/mv_exporter.js?v=4.0d"></script>
-  <script defer src="/performance.js?v=4.0d"></script>
+  <script defer src="/performance.js?v=4.0d-local-vocal"></script>
   <script defer src="/studio.js?v=4.0d-m1-input"></script>
   <dialog id="color-palette" class="detail-panel"></dialog>
   <dialog id="performance-editor" class="detail-panel"></dialog>
