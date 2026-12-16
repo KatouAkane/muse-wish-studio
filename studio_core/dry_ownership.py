@@ -12,7 +12,7 @@ import os
 import re
 from collections.abc import Iterable, Mapping
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 
 from .safe_fs import open_session_file
@@ -92,7 +92,7 @@ class DryIndex:
     clips: Mapping[str, DryLeaf]
     # Metadata such as retained take order and boundary samples remains in its
     # existing codec; callers request a detached copy, never mutate this view.
-    _raw: bytes
+    _raw: bytes = field(repr=False)
 
     @property
     def owner_roots(self):
@@ -106,6 +106,8 @@ class DryIndex:
 def parse_index(raw: bytes, generation: str, digest: str,
                 expected_tracks: Iterable[str] | None = None) -> DryIndex:
     generation_id(generation)
+    if not isinstance(raw, bytes):
+        raise ValueError("Dry index requires immutable bytes")
     if not 0 < len(raw) <= MAX_INDEX_BYTES or hashlib.sha256(raw).hexdigest() != _digest(digest):
         raise ValueError("Dry index changed")
     meta = _object(json.loads(raw, object_pairs_hook=_unique_object), "index")
