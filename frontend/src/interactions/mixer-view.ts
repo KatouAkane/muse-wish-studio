@@ -128,8 +128,8 @@ export function installMixerView(scope: StudioRuntime): Pick<InteractionPorts, "
         }
       });
 
-      strip.querySelectorAll<HTMLElement>("input[data-param]").forEach((inp) => {
-        const dial = inp.closest?.(".knob");
+      strip.querySelectorAll<HTMLInputElement>("input[data-param]").forEach((inp) => {
+        const dial = inp.closest?.<HTMLLabelElement>(".knob");
         const key = inp.dataset.param;
         function paint() {
           const value = Number(inp.value);
@@ -140,7 +140,7 @@ export function installMixerView(scope: StudioRuntime): Pick<InteractionPorts, "
           const out = dial ? dial.querySelector("output") : strip.querySelector<HTMLElement>('[data-val="gain_db"]');
           if (out) out.textContent = label;
           dial?.style?.setProperty?.("--angle", (-135+270*fraction)+"deg");
-          dial?.querySelector<HTMLElement>(".knob-value")?.setAttribute("stroke-dasharray", `${75*fraction} 100`);
+          dial?.querySelector<SVGCircleElement>(".knob-value")?.setAttribute("stroke-dasharray", `${75*fraction} 100`);
         }
         function move(value, commit) {
           inp.value = String(value);
@@ -165,7 +165,7 @@ export function installMixerView(scope: StudioRuntime): Pick<InteractionPorts, "
           });
           inp.addEventListener("pointermove",e => {
             if (!start) return;
-            move(start.v+(start.y-e.clientY)*(inp.max-inp.min)/(e.shiftKey?800:120),false);
+            move(start.v+(start.y-e.clientY)*(Number(inp.max)-Number(inp.min))/(e.shiftKey?800:120),false);
           });
           inp.addEventListener("lostpointercapture",() => {
             if (start && start.v !== Number(inp.value)) inp.dispatchEvent(new Event("change",{bubbles:true}));
