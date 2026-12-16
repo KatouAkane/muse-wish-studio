@@ -8,7 +8,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from starlette.concurrency import run_in_threadpool
 
 from studio_core import character
@@ -28,6 +28,12 @@ class Tune(BaseModel):
     strength:float=Field(1,ge=0,le=1)
     blob:int|None=None
     target:int|None=None
+
+
+class WidePocket(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: int = Field(ge=1, strict=True)
+    confirm_apply: StrictBool
 
 
 class Voice(BaseModel):
@@ -158,6 +164,36 @@ def register(app,store,router,snapshot,render,view,sem,local,temp):
         return edit(pid,q.revision,"vocal",lambda bp,x,sr,*_:
                     dict(samples=pitch_tuner.tune(x,sr,bp,q.strength,q.section,q.blob,q.target)),
                     owned=True)
+
+    @api.post(path+"/wide-vocal-pocket")
+    def wide_pocket(pid: str, q: WidePocket):
+        from studio_core.audio.remix import WIDE_CHORD_POCKET_SIGNATURE
+        from studio_core.dry_ownership import OWNER_SCHEMA
+
+        if q.confirm_apply is not True:
+            raise HTTPException(400, "请明确确认本次宽频避让")
+        with sem:
+            try:
+                p, c, _ = source(pid, q.revision)
+                bp = p.blueprint
+                if (c.get("engine_mode") != "symbolic_whitebox" or bp.game_loop_mode
+                        or bp.vocal_gender == "instrumental" or any(s.locked for s in bp.sections)
+                        or type(c.get("dry_owner_schema")) is not int or c["dry_owner_schema"] != OWNER_SCHEMA):
+                    raise HTTPException(409, "宽频避让仅用于没有锁定段落的本地已验证干声")
+                solo = any(t.solo for t in bp.tracks_mix)
+                active = [t for t in bp.tracks_mix if (t.solo if solo else not t.mute)]
+                chords = [t for t in active if t.name == t.role == "chords" and t.vocal_pocket_duck > 0]
+                vocals = [t for t in active if t.name == t.role == "vocal"]
+                if len(chords) != 1 or len(vocals) != 1:
+                    raise HTTPException(409, "宽频避让需要有效的主唱和既有和弦伴奏")
+                _, qa, _ = render(store, router, p, "symbolic_whitebox", c["sample_rate"],
+                                  c.get("prefer_edge_tts", False), False, True, remix_revision=q.revision,
+                                  wide_chord_pocket=True)
+            except RevisionConflictError as exc:
+                raise HTTPException(409, "工程版本已变更，请重试") from exc
+            except (ValueError, OSError, RuntimeError) as exc:
+                raise HTTPException(409, "未提交宽频避让：当前干声校验失败或和弦音轨未改变") from exc
+            return dict(view(pid), qa_report=qa, pocket_profile=WIDE_CHORD_POCKET_SIGNATURE)
 
     @api.post(path+"/convert-recording")
     def convert(pid:str,q:Voice):
