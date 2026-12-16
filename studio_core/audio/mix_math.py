@@ -16,6 +16,10 @@ from scipy import signal
 # mix and both FIR passes, including across consecutive fader requests.
 _vectors = ThreadPoolExecutor(max_workers=6, thread_name_prefix="mix-vector")
 
+# Bound portable scratch to cache-sized tiles, independent of song length.
+_PCM_TILE_FRAMES = 65536
+_BUS_TILE_FRAMES = 16384
+
 
 @lru_cache(maxsize=1)
 def _library():
@@ -55,9 +59,12 @@ def _library():
         return None
 
 
+def _real_stereo(a):
+    return a.ndim == 2 and a.shape[1] == 2 and a.dtype == np.float64
+
+
 def _stereo(a):
-    return (a.ndim == 2 and a.shape[1] == 2 and a.dtype == np.float64
-            and a.flags.c_contiguous and a.size < 2**30)
+    return _real_stereo(a) and a.flags.c_contiguous and a.size < 2**30
 
 
 def pcm16(samples, stem_gain=None):
@@ -68,16 +75,38 @@ def pcm16(samples, stem_gain=None):
         if not lib.mix_pcm(samples.ctypes.data, pcm.ctypes.data, samples.size, gains):
             raise ValueError("Non-finite output samples")
         return pcm
+    if _real_stereo(samples) and len(samples) > _PCM_TILE_FRAMES:
+        frames = _PCM_TILE_FRAMES
+        pcm = np.empty(samples.shape, dtype="<i2")
+        floating = np.empty((frames, 2), dtype=np.float32)
+        scaled = np.empty((frames, 2), dtype=np.float64) if stem_gain is not None else None
+        for start in range(0, len(samples), frames):
+            part = samples[start:start + frames]
+            block = floating[:len(part)]
+            if scaled is not None:
+                wet = scaled[:len(part)]
+                np.multiply(part, stem_gain, out=wet)
+                np.clip(wet, -.98, .98, out=wet)
+                part = wet
+            np.copyto(block, part, casting="unsafe")
+            _pcm16_round_in_place(block)
+            pcm[start:start + frames] = block
+        return pcm
     if stem_gain is not None:
         samples = np.multiply(samples, stem_gain)
         np.clip(samples, -.98, .98, out=samples)
     data = samples.astype(np.float32)
+    _pcm16_round_in_place(data)
+    return data.astype("<i2", order="C")
+
+
+def _pcm16_round_in_place(data):
+    # Float32 conversion before flooring is part of the WAV byte contract.
     if not np.isfinite(data).all():
         raise ValueError("Non-finite output samples")
     data *= 32768
     np.floor(data, out=data)
     np.clip(data, -32768, 32767, out=data)
-    return data.astype("<i2", order="C")
 
 
 def levels(x):
@@ -176,11 +205,25 @@ def automate_fader(x, rate, bp, name, copy=True):
         else:
             list(_vectors.map(ramp, range(0,len(at)-1,8192)))
     else:
-        for start in range(0,len(x),65536):
-            stop = min(start+65536,len(x))
-            frames = np.arange(start,stop)
-            for side in range(2):
-                y[start:stop,side] = x[start:stop,side]*np.interp(frames,at,gains[:,side])
+        shared_volume = not pan and _real_stereo(x)
+        # Cast ramp coordinates and pack gain lanes once. Each interpolation
+        # receives the exact original neighbouring knots, not a resampled grid.
+        ramp_frames = at.astype(np.float64)
+        curves = np.ascontiguousarray(gains.T)
+        for start in range(0, len(x), 65536):
+            stop = min(start + 65536, len(x))
+            frames = np.arange(start, stop, dtype=np.float64)
+            a = max(0, int(np.searchsorted(ramp_frames, start, side="right")) - 1)
+            b = int(np.searchsorted(ramp_frames, stop - 1, side="left")) + 1
+            knots = ramp_frames[a:b]
+            if shared_volume:
+                # VOL-only uses identical knots on both sides. Calculate
+                # that exact interpolation once and broadcast it to L/R.
+                volume_gain = np.interp(frames, knots, curves[0, a:b])
+                np.multiply(x[start:stop], volume_gain[:, None], out=y[start:stop])
+            else:
+                for side in range(2):
+                    y[start:stop, side] = x[start:stop, side] * np.interp(frames, knots, curves[side, a:b])
     return y
 
 
@@ -188,11 +231,29 @@ def sum_channels(bed, channels):
     """Accumulate unclipped pre-fader data in track order with per-side gains."""
     lib = _library()
     if not lib or not _stereo(bed) or any(not _stereo(x) or x.shape != bed.shape for x, _, _ in channels):
-        out = bed.copy()
-        tmp = np.empty_like(out)
-        for x, l, r in channels:
-            np.multiply(x, (l, r), out=tmp)
-            out += tmp
+        portable_stereo = (isinstance(channels, (list, tuple)) and _real_stereo(bed) and all(
+            _real_stereo(x) and x.shape == bed.shape for x, _, _ in channels
+        ))
+        if not portable_stereo or len(bed) <= _BUS_TILE_FRAMES or not channels:
+            out = bed.copy()
+            tmp = np.empty_like(out)
+            for x, l, r in channels:
+                np.multiply(x, (l, r), out=tmp)
+                out += tmp
+            return out
+        # Reuse one small scratch tile alongside its output slice. Keep an
+        # explicit multiply and the original per-frame track addition order.
+        out = np.empty_like(bed)
+        scratch = np.empty((_BUS_TILE_FRAMES, 2), dtype=bed.dtype)
+        gains = [np.array((l, r), dtype=bed.dtype) for _, l, r in channels]
+        for start in range(0, len(bed), _BUS_TILE_FRAMES):
+            stop = start + _BUS_TILE_FRAMES
+            dest = out[start:stop]
+            temp = scratch[:len(dest)]
+            np.copyto(dest, bed[start:stop])
+            for (source, _, _), gain in zip(channels, gains):
+                np.multiply(source[start:stop], gain, out=temp)
+                np.add(dest, temp, out=dest)
         return out
     sources = np.array([bed.ctypes.data, *(x.ctypes.data for x, _, _ in channels)], dtype=np.uintp)
     gains = np.array([(l, r) for _, l, r in channels], dtype=np.float64)
