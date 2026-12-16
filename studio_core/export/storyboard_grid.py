@@ -3,6 +3,7 @@ import io
 import numpy as np
 import soundfile as sf
 from scipy.signal import find_peaks
+from ..dry_ownership import active_owner_version, open_leaves, require_legacy_index
 from ..safe_fs import safe_read_bytes, sha256_bytes
 
 
@@ -17,7 +18,7 @@ def impacts(raw):
     return [round(int(i)*hop*1000/sr) for i in peaks]
 
 
-def storyboard(bp, root=None, credential=None):
+def storyboard(bp, root=None, credential=None, *, owned_audio=None):
     beats, cuts, words, bars = [], [], [], []
     sections = []
     unit = 60000 / bp.bpm
@@ -53,12 +54,24 @@ def storyboard(bp, root=None, credential=None):
                               lang=t.lang, section=sec.id))
         cursor = end
     peaks = set()
-    if root and credential and credential.get("dry_digest"):
+    if owned_audio is not None:
+        audio, index = owned_audio
+        if active_owner_version(credential or {}) != index.version or index.version is None:
+            raise ValueError("Storyboard requires a verified active dry owner index")
+        leaves = [index.tracks[name] for name in ("drums", "bass") if name in index.tracks]
+        with open_leaves(audio, index, leaves) as read:
+            for leaf in leaves:
+                peaks.update(impacts(read(leaf)))
+    elif root and credential and credential.get("dry_digest"):
+        if active_owner_version(credential) is not None:
+            raise ValueError("Versioned storyboard requires pinned audio ownership")
         import json
         index = safe_read_bytes(root, "dry/index.json", max_bytes=1<<20)
         if sha256_bytes(index) != credential["dry_digest"]:
             raise ValueError("Dry index changed")
-        files = json.loads(index)["files"]
+        meta = json.loads(index)
+        require_legacy_index(meta)
+        files = meta["files"]
         for name in ("drums", "bass"):
             if name in files:
                 data = safe_read_bytes(root, "dry/"+name+".wav", max_bytes=512<<20)
