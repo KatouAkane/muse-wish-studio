@@ -96,7 +96,7 @@ def wide_pocket_eq(x: np.ndarray, sr: int, env: np.ndarray | None, amount: float
     return out
 
 
-def process_strip(raw,sr,spec,kicks,pocket,bp=None):
+def process_strip(raw,sr,spec,kicks,pocket,bp=None, *, wide_chord_pocket=False):
     from .offline_synth import apply_three_band_eq, apply_sidechain_ducking
     ch = apply_three_band_eq(raw,sr,spec.eq_low_db,spec.eq_mid_db,spec.eq_high_db)
     if spec.role in ("vocal","harmony") and sr > 12500 and spec.deesser_amount:
@@ -111,7 +111,11 @@ def process_strip(raw,sr,spec,kicks,pocket,bp=None):
         if ch is raw:
             ch = raw.copy()
         _apply_gain(ch, gain, step)
-    if spec.role in ("chords","rhythm","arp"):
+    if wide_chord_pocket:
+        if spec.name != "chords" or spec.role != "chords":
+            raise ValueError("Wide vocal pocket is restricted to canonical chords")
+        ch = wide_pocket_eq(ch,sr,pocket,spec.vocal_pocket_duck)
+    elif spec.role in ("chords","rhythm","arp"):
         ch = pocket_eq(ch,sr,pocket,spec.vocal_pocket_duck)
     from .automation import effects
     ch = effects(ch,sr,bp,spec.name,spec.reverb_send,spec.reverb_predelay_ms)
