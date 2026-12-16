@@ -152,7 +152,7 @@ function computeProsodyOverview(rawProject) {
     summary: String(
       g4?.summary ||
       (totalTokens > 0
-        ? `词曲对位估算 ${prosodyScore ?? 100}/100（检出 ${badTokens} 处待精修音节，运行 QA 门禁获取完整四维报告）`
+        ? `词曲对位估算 ${prosodyScore ?? 100}/100（检出 ${badTokens} 处待精修音节，运行 QA 门禁获取适用的 G1–G5 报告）`
         : '纯器乐或尚未生成歌词音节')
     ),
   };
@@ -426,7 +426,7 @@ function buildConsoleSummaryText(snapshot) {
 }
 
 const server = new McpServer(
-  { name: 'muse-wish-studio', version: '1.0.0' },
+  { name: 'muse-wish-studio', version: '5.0.0' },
   { capabilities: { resources: {}, tools: {} } }
 );
 
@@ -476,7 +476,7 @@ server.registerTool(
   {
     title: '音愿迷你调音台',
     description:
-      '打开音愿工坊（MuseWish Studio）侧栏迷你许愿调音台：浏览共享目录 d:\\ai\\gemini\\音乐\\projects 中的工程、试听合成音频与渲染 WAV、查看四维 QA 与三语防倒字评分、点击段落发送定向精修指令，或一键唤起 127.0.0.1:8765 全屏 DAW。',
+      '打开音愿工坊（MuseWish Studio）侧栏迷你许愿调音台：浏览共享目录 d:\\ai\\gemini\\音乐\\projects 中的工程、试听合成音频与渲染 WAV、查看适用的 G1–G5 QA 与三语防倒字评分、点击段落发送定向精修指令，或一键唤起 127.0.0.1:8765 全屏 DAW。',
     inputSchema: {
       projectId: z.string().optional().describe('可选：指定要聚焦展示的工程 ID；留空时默认加载最近更新的工程'),
     },
@@ -515,7 +515,7 @@ server.registerTool(
       form: z.enum(['sketch_45s', 'standard_3m15s', 'epic_5m30s', 'game_loop_64b']).optional(),
       timeSig: z.enum(['4/4', '3/4', '6/8']).optional(),
       gameLoop: z.boolean().optional().describe('是否启用游戏过零点无缝循环模式'),
-      render: z.boolean().optional().describe('是否立即执行离线 DSP 渲染与 4-Gate QA 审计，默认 true'),
+      render: z.boolean().optional().describe('是否立即执行离线 DSP 渲染与适用的 G1–G5 QA 审计，默认 true'),
     },
     _meta: {
       ui: {
@@ -598,8 +598,8 @@ server.registerTool(
 server.registerTool(
   'musewish_run_qa',
   {
-    title: '执行四维 QA 与防倒字审计',
-    description: 'App 内部调用：运行 0-Token Python 4-Gate 门禁（缺音频时自动离线渲染）并刷新工程快照。',
+    title: '执行 G1–G5 QA 与防倒字审计',
+    description: 'App 内部调用：运行本地 Python QA（G1–G5，G5 适用时；缺音频时自动离线渲染）并刷新工程快照。',
     inputSchema: {
       projectId: z.string().min(1),
     },
