@@ -9,6 +9,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+from backend._dry_owner_transactions import authorize_dry_stage, retained_dry_roots
 from backend.project_store import (
     ProjectExistsError, RevisionConflictError, evaluate_release_qualification,
     validate_section_locks_invariance,
@@ -140,7 +141,17 @@ def _recover_unreferenced(directory, project: SongProject) -> None:
             parts = Path(str(manifest.get("generation_dir") or "")).parts
             if len(parts) > 1:
                 keep.add((parts[0].casefold(), parts[1].casefold()))
+    audio_collectible = True
+    try:
+        for owner in retained_dry_roots(directory, project.render_manifests.get("audio", {})):
+            keep.add(("audio", owner))
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        # The current audio index didn't prove its complete ownership closure.
+        # Leave audio alone; unrelated history and export cleanup still apply.
+        audio_collectible = False
     for area in ("audio", "export"):
+        if area == "audio" and not audio_collectible:
+            continue
         try:
             with directory.directory((area,)) as parent:
                 for entry in parent.names():
@@ -356,8 +367,9 @@ def _mutate(request: dict, root, control, state_name: str, state: dict, receipt:
                                     release_revoked_reason=request["reason"], revoked_at=utc_now_iso())
                     result.render_manifests["export"] = manifest
                 elif operation == "artifact":
-                    _apply_artifacts(request, result, directory)
                     stage = request["stage"]
+                    authorize_dry_stage(directory, disk, request["updates"], stage)
+                    _apply_artifacts(request, result, directory)
                     with directory.directory((stage["area"],)) as area:
                         if area.identity != tuple(stage["parent"]):
                             raise ValueError("Staging parent identity changed")
