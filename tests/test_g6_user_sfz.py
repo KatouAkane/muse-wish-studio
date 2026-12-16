@@ -1,4 +1,4 @@
-"""Part 1: the private SFZ registry and route mounted only by this synthetic fixture."""
+"""Real application local SFZ routing with disposable, independent sample banks."""
 import hashlib
 from io import BytesIO
 import os
@@ -14,7 +14,6 @@ import numpy as np
 import soundfile as sf
 
 from backend.app import create_app
-from backend._routes_user_samples import register_user_region_route
 from studio_core.audio import user_sample_registry as registry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,19 +47,12 @@ def fixture(root, amp):
     return samples
 
 
-def fixture_app(root):
-    app = create_app(workspace_root=root, projects_dir=root / "projects", packs_dir=ROOT / "packs")
-    assert not any(getattr(route, "path", None) == REGION for route in app.routes)
-    # Reuse the same actual app guard without activating a production route.
-    providers = next(route for route in app.routes if getattr(route, "path", None) == "/api/engines/providers"
-                     and "GET" in route.methods)
-    local = next(dep.call for dep in providers.dependant.dependencies if dep.call.__name__ == "local_settings")
-    register_user_region_route(app.router, registry.UserRegionRegistry(root / ".phase2_models" / "Samples"), local)
-    return app
+def audition_app(root):
+    return create_app(workspace_root=root, projects_dir=root / "projects", packs_dir=ROOT / "packs")
 
 
 def mounted(root):
-    return TestClient(fixture_app(root), base_url=BASE, client=("127.0.0.1", 53133))
+    return TestClient(audition_app(root), base_url=BASE, client=("127.0.0.1", 53133))
 
 
 class UserSfzTests(unittest.TestCase):
@@ -72,7 +64,7 @@ class UserSfzTests(unittest.TestCase):
     def region(self, api, **values):
         return api.get(REGION, params={**PARAMS, **values}, headers=HEADERS)
 
-    def test_owned_selection_is_exact_app_local_and_refreshes_safe_replacement(self):
+    def test_real_app_owns_exact_selection_and_refreshes_safe_replacement(self):
         a, b = (self.root / name for name in ("a", "b"))
         ar, _ = fixture(a, 1000), fixture(b, 2000)
         with mounted(a) as first, mounted(b) as second, patch.dict(
@@ -110,6 +102,20 @@ class UserSfzTests(unittest.TestCase):
             fixture(a, 900)
             self.assertEqual(self.region(first).status_code, 404)
 
+    def test_default_factory_pins_owner_model_setting_before_requests(self):
+        a, b = (self.root / name for name in ("owned", "fallback"))
+        fixture(a, 707)
+        fixture(b, 808)
+        with patch.dict(os.environ, {"MUSEWISH_DATA_ROOT": str(b),
+                                     "MUSEWISH_MODELS_DIR": str(a / ".phase2_models")}):
+            app = create_app(projects_dir=self.root / "default_projects", packs_dir=ROOT / "packs")
+        with TestClient(app, base_url=BASE, client=("127.0.0.1", 53133)) as api, patch.dict(
+                os.environ, {"MUSEWISH_MODELS_DIR": str(b / ".phase2_models")}):
+            result = self.region(api)
+            self.assertEqual(result.status_code, 200)
+            with wave.open(BytesIO(result.content), "rb") as out:
+                self.assertEqual(out.readframes(2), struct.pack("<2h", 707, -707))
+
     def test_scope_or_input_refusals_happen_before_loading(self):
         root = self.root / "guard"
         fixture(root, 1300)
@@ -127,7 +133,7 @@ class UserSfzTests(unittest.TestCase):
                 self.assertEqual(result.status_code, 422)
                 self.assertEqual(result.json(), {"detail": "Invalid audition selector"})
             load.assert_not_called()
-        with TestClient(fixture_app(root), base_url=BASE, client=("192.0.2.5", 53133)) as external, patch.object(
+        with TestClient(audition_app(root), base_url=BASE, client=("192.0.2.5", 53133)) as external, patch.object(
                 registry.UserRegionRegistry, "select", autospec=True) as load:
             self.assertEqual(self.region(external).status_code, 403)
             load.assert_not_called()
