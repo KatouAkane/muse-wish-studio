@@ -19,6 +19,8 @@ from studio_core.models import compute_blueprint_hash
 from studio_core.safe_fs import (safe_read_bytes, safe_write_bytes_atomic, safe_open_read_binary,
                                  sha256_bytes, safe_write_via_callback_atomic)
 
+from .project_store import RevisionConflictError
+
 
 class Tune(BaseModel):
     revision:int
@@ -87,20 +89,26 @@ def register(app,store,router,snapshot,render,view,sem,local,temp):
             raise ValueError("母带校验失败")
         return raw
 
-    def edit(pid,revision,track,operation):
+    def edit(pid,revision,track,operation,*,owned=False,prior_take=None):
         with sem:
             p,c,root=source(pid,revision)
             try:
-                x,meta=live.read_dry(root,c,track)
+                source_proof, captured_take = None, None
+                if owned and c["engine_mode"] == "symbolic_whitebox" and not p.blueprint.game_loop_mode:
+                    source_proof,x,meta,captured_take=live.capture_symbolic_edit(store,p,c,track,prior_take)
+                else:
+                    x,meta=live.read_dry(root,c,track)
                 sr=c["sample_rate"]
-                info=operation(p.blueprint,x,sr,root,c,meta)
-                token=live.pending.set(dict(info,track=track))
+                info=operation(p.blueprint,x,sr,root,c,meta,captured_take)
+                token=live.pending.set(dict(info,track=track,ownership=source_proof))
                 try:
                     _,qa,_=render(store,router,p,c["engine_mode"],sr,c.get("prefer_edge_tts",False),
                                   False,True,remix_revision=revision)
                 finally:
                     live.pending.reset(token)
                 return dict(view(pid),qa_report=qa,offset_ms=info.get("offset"))
+            except RevisionConflictError as exc:
+                raise HTTPException(409,"工程版本已变更，请重试") from exc
             except (ValueError,OSError,RuntimeError) as exc:
                 raise HTTPException(400,str(exc)) from exc
 
@@ -108,9 +116,9 @@ def register(app,store,router,snapshot,render,view,sem,local,temp):
     async def takes(pid:str,request:Request,revision:int,track:str="vocal",section:str="",take:int=0,
                     offset:int=0,auto:bool=False,gate:float=-60):
         raw=None if take else await upload(request,live.MAX_AUDIO)
-        def operation(bp,x,sr,root,c,meta):
+        key=track+":"+section
+        def operation(bp,x,sr,root,c,meta,captured_take):
             a,b=live.window(bp,section,sr,len(x))
-            key=track+":"+section
             # Keep the original boundary samples so selecting the same take
             # repeatedly never sums a previous crossfade into the next one.
             edges=None
@@ -124,7 +132,7 @@ def register(app,store,router,snapshot,render,view,sem,local,temp):
                 else:
                     edges=base64.b64encode(np.stack([x[a:a+n],x[b-n:b]]).astype("<f4").tobytes()).decode("ascii")
             if take:
-                y,_=live.read_dry(root,c,track,key,take)
+                y=captured_take if captured_take is not None else live.read_dry(root,c,track,key,take)[0]
                 actual=0
             else:
                 y,actual=live.align(live.decode(raw,sr),x[a:b],sr,offset,auto,gate)
@@ -132,7 +140,8 @@ def register(app,store,router,snapshot,render,view,sem,local,temp):
                 raise ValueError("录音时长与段落不符")
             return dict(samples=live.punch(x,y,a,sr) if section else y,key=key,edges=edges,
                         clip=None if take else live.wav(y,sr),offset=actual)
-        return await run_in_threadpool(edit,pid,revision,track,operation)
+        return await run_in_threadpool(edit,pid,revision,track,operation,owned=True,
+                                       prior_take=(key,take) if take else None)
 
     @api.get(path+"/vocal-pitch")
     def pitch(pid:str,section:str=""):
@@ -147,11 +156,12 @@ def register(app,store,router,snapshot,render,view,sem,local,temp):
     @api.post(path+"/vocal-tune")
     def tune(pid:str,q:Tune):
         return edit(pid,q.revision,"vocal",lambda bp,x,sr,*_:
-                    dict(samples=pitch_tuner.tune(x,sr,bp,q.strength,q.section,q.blob,q.target)))
+                    dict(samples=pitch_tuner.tune(x,sr,bp,q.strength,q.section,q.blob,q.target)),
+                    owned=True)
 
     @api.post(path+"/convert-recording")
     def convert(pid:str,q:Voice):
-        def operation(bp,x,sr,root,c,meta):
+        def operation(bp,x,sr,root,c,meta,_captured_take):
             if not c.get("live_vocal"):
                 raise ValueError("请先实录或修音")
             with temp("mw_convert_") as folder:
