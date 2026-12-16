@@ -342,12 +342,22 @@ def _render_and_attach(
             reuse_gpu = True
             prefer_edge_tts = credential.get("prefer_edge_tts",False)
     remix_root = source if edit or reuse_gpu or (credential or {}).get("engine_mode") == "symbolic_whitebox" else None
+    dry_run = None
+    edit_proof = edit.get("ownership") if edit else None
+    owned_alias = (not edit and remix_root is not None and engine_mode == "symbolic_whitebox"
+                   and credential.get("engine_mode") == "symbolic_whitebox"
+                   and "dry_owner_schema" in credential and not bp_snapshot.game_loop_mode and not repaint_section_id)
+    if edit_proof is not None or owned_alias:
+        from studio_core.audio._dry_owner_edit import DryOwnerRun
+        dry_run = DryOwnerRun(lambda: store.stable_audio_snapshot(project), edit=edit_proof)
     dsp_started = time.perf_counter()
     with remix_source(
         remix_root, credential, blueprint=bp_snapshot if engine_mode == "symbolic_whitebox" or reuse_gpu else None,
-        rate=sample_rate, qa=run_audio_qa_gate,
+        rate=sample_rate, qa=run_audio_qa_gate, owner_run=dry_run,
     ) as plan, store.prepared_stage(project, "audio") as stage:
         stage_dir, final_gen_dir, gen_id = stage.path, stage.final, stage.generation
+        if dry_run is not None:
+            dry_run.final = gen_id
         gen_rel_dir = f"audio/{gen_id}"
         render_res = None
         if reuse_gpu or remix_revision is not None:
@@ -390,6 +400,13 @@ def _render_and_attach(
             if actual_engine in ("ace_step_1_5","remote_gpu") and not render_res.get("stems_split"):
                 checks["check_stems"] = False
             fast = plan is not None and plan.accepted and remixed
+            if dry_run is not None:
+                if not remixed or dry_run.owner is None or dry_run.owner != render_res.get("dry_generation"):
+                    raise ValueError("Dry ownership proof was not produced")
+                if not fast:
+                    if dry_run.dry_vocal is None:
+                        raise ValueError("Missing verified vocal for the acoustic gate")
+                    checks["dry_vocal"] = dry_run.dry_vocal
             qa_future = pool.submit(run_audio_qa_gate, **checks) if remixed and not fast else None
             audio_cred = build_render_credential(
                 blueprint=bp_snapshot,
@@ -414,6 +431,9 @@ def _render_and_attach(
                                   voice_id=voice_id or ((credential or {}).get("voice_id","") if remixed else ""),
                                   stems_split=render_res.get("stems_split",False))
                 audio_cred["dry_generation"] = render_res.get("dry_generation") or gen_id
+                if dry_run is not None:
+                    from studio_core.dry_ownership import OWNER_SCHEMA
+                    audio_cred["dry_owner_schema"] = OWNER_SCHEMA
                 if remixed and (edit or credential.get("performance")):
                     audio_cred.update(performance=True, takes=edit["takes"] if edit else credential.get("takes",{}),
                                       live_vocal=bool(credential.get("live_vocal") or edit and edit["track"]=="vocal"))
@@ -434,6 +454,8 @@ def _render_and_attach(
                 qa_dict = qa_report.to_dict()
 
         updates = render_commit_updates(render_res, audio_cred, gen_rel_dir, actual_engine, qa_dict if run_qa else None)
+        if edit_proof is not None:
+            updates["dry_owner_edit"] = edit_proof.witness()
         if edit:
             updates["remove"].append("bundle_zip")
         if remixed and source and credential and source.name == credential.get("generation_id"):
