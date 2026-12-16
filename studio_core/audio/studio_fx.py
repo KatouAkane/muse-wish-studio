@@ -49,6 +49,53 @@ def pocket_eq(x, sr, env, amount):
     return x-stereo_filter(band,x)*depth[:,None]
 
 
+# The wider band is an isolated opt-in DSP primitive. Legacy pocket_eq and
+# process_strip deliberately do not call it.
+_WIDE_POCKET_TILE = 1 << 16
+_WIDE_POCKET_MAX_BYTES = 192 << 20
+
+
+def wide_pocket_eq(x: np.ndarray, sr: int, env: np.ndarray | None, amount: float) -> np.ndarray:
+    """Attenuate 1–3.5 kHz during voiced frames without changing input or length.
+
+    One bounded output plus fixed-size scratch. The causal SOS starts at rest
+    and carries its state through every frame, including detector silence.
+    """
+    if (type(sr) is not int or not 8000 <= sr <= 96000
+            or type(amount) not in (int, float) or not 0 <= amount <= 1
+            or type(x) is not np.ndarray or x.ndim != 2 or x.shape[1] != 2
+            or x.dtype != np.float64 or x.nbytes > _WIDE_POCKET_MAX_BYTES):
+        raise ValueError("Invalid wide vocal pocket settings or stereo buffer")
+    if env is None or amount == 0:
+        return x
+    if type(env) is not np.ndarray or env.shape != (len(x),) or env.dtype != np.float64:
+        raise ValueError("Wide vocal pocket requires a matching detector")
+    if not len(x):
+        return x
+
+    sos = signal.butter(1, [1000, 3500], btype="bandpass", fs=sr, output="sos")
+    state = np.zeros((len(sos), 2, 2), dtype=np.float64)
+    max_depth = 1 - 10**(-(1.5 + 2*amount)/20)
+    out = np.empty_like(x, order="K")
+    for start in range(0, len(x), _WIDE_POCKET_TILE):
+        stop = min(start + _WIDE_POCKET_TILE, len(x))
+        src, detector = x[start:stop], env[start:stop]
+        # Reject non-audio magnitudes before the filter can overflow. Normal
+        # FLOAT input/linked-EQ gain stays far below this fail-closed bound.
+        if not np.abs(src).max() <= 1e6 or not np.isfinite(detector).all() or np.any(detector < 0):
+            raise ValueError("Invalid wide vocal pocket samples or detector")
+        band, state = signal.sosfilt(sos, src, axis=0, zi=state)
+        depth = np.clip(detector, 0., 1/18.)
+        depth *= 18*max_depth
+        # Preserve exact bypass samples (including a negative zero) rather
+        # than performing subtraction on an inactive frame.
+        dst = out[start:stop]
+        dst[:] = src
+        band *= depth[:, None]
+        np.subtract(src, band, out=dst, where=depth[:, None] != 0)
+    return out
+
+
 def process_strip(raw,sr,spec,kicks,pocket,bp=None):
     from .offline_synth import apply_three_band_eq, apply_sidechain_ducking
     ch = apply_three_band_eq(raw,sr,spec.eq_low_db,spec.eq_mid_db,spec.eq_high_db)
