@@ -65,6 +65,7 @@
       options($("live-range"),[["","全曲跟录"],...p.blueprint.sections.map(s=>[s.id,s.id+" · "+s.label])]);
       takes();
     }
+    syncLocalFx();
     if(value("pitch-mode")==="pitch") guard(loadPitch);
   }
   function takes() {
@@ -105,7 +106,7 @@
     ui.stopPlayback();
     for(const id of ["live-player","pitch-player","mv-audio"]) $(id)?.pause?.();
   }
-  function apply(res,p,section) {
+  function apply(res,p,section,autoplay=true) {
     if(project()?.project_id!==p.project_id) return;
     if(ui.getPendingSaveState?.()?.dirty || project()?.revision!==p.revision) {
       ui.showToast("音频已提交，保留当前编辑。请核对版本后重载工程。","warn");
@@ -119,7 +120,7 @@
       audio.hidden=false;
       audio.src=res.artifact_urls.master_wav;
       audio.currentTime=timing(p.blueprint,section).start;
-      audio.play?.()?.catch?.(()=>{});
+      if(autoplay) audio.play?.()?.catch?.(()=>{});
     }
     const g5=res.qa_report?.gates?.G5_acoustic_clarity;
     ui.showToast(g5?.passed?"已更新母带 · G5 通过":"母带已更新，请复核 G5",g5?.passed?"ok":"warn");
@@ -277,6 +278,123 @@
     const body={revision,section:all?"":id,strength:Number(value("pitch-strength"))/100,...one};
     apply(await ui.apiRequest(base(p)+"/vocal-tune",{method:"POST",body}),p,id);
   }
+  let fxView="", harmonyChoices=null, contextRead=null, fxWrite=null;
+  const fxStatus=text=>{ if($("local-vocal-fx-status")) $("local-vocal-fx-status").textContent=text; };
+  const fxDirty=()=>{
+    const save=ui.getPendingSaveState?.();
+    return !save || save.dirty || save.hasConflict || save.hasInFlight;
+  };
+  function fxPin() {
+    if(!["127.0.0.1","localhost","[::1]","::1"].includes(window.location?.hostname)
+       || !["http:","https:"].includes(window.location?.protocol)
+       || ui.state.activeTab!=="pianoroll" || value("pitch-mode")!=="pitch") return null;
+    const p=project(), c=p?.render_manifests?.audio, id=ui.state.activeSectionId, bp=p?.blueprint;
+    if(!p?.project_id || p.isSandbox || !Number.isSafeInteger(p.revision) || p.revision<1
+       || !bp?.sections?.some(s=>s.id===id) || bp.sections.some(s=>s.locked)
+       || bp.game_loop_mode || bp.vocal_gender==="instrumental"
+       || c?.engine_mode!=="symbolic_whitebox" || c.dry_owner_schema!==1
+       || !c.dry_digest || !/^gen_\d{8}_\d{6}_[0-9a-f]{8}$/.test(c.generation_id)
+       || c.active_variant!==(p.active_variant||"A")) return null;
+    const tracks=bp.tracks_mix||[], solo=tracks.some(t=>t.solo);
+    const active=tracks.filter(t=>solo?t.solo:!t.mute);
+    const vocal=active.filter(t=>t.name==="vocal"&&t.role==="vocal").length===1;
+    const wide=vocal&&active.filter(t=>t.name==="chords"&&t.role==="chords"&&t.vocal_pocket_duck>0).length===1;
+    const harmony=vocal&&c.prefer_edge_tts===false
+      && active.filter(t=>t.name==="harmony"&&t.role==="harmony").length===1;
+    const key=JSON.stringify([p.project_id,p.revision,p.active_variant||"A",c.generation_id,id]);
+    return {p,id,gen:c.generation_id,key,wide,harmony};
+  }
+  function clearHarmony() {
+    contextRead?.controller.abort();
+    contextRead=null;harmonyChoices=null;
+    const pick=$("harmony-take");
+    if(pick) { options(pick,[["","选择留存录音"]]); pick.value=""; }
+  }
+  function syncLocalFx() {
+    const row=$("local-vocal-fx");
+    if(!row) return;
+    const pin=fxPin(), key=pin?.key||"";
+    if(key!==fxView) {
+      fxView=key;clearHarmony();fxStatus("");
+    } else if((contextRead||harmonyChoices)&&fxDirty()) {
+      clearHarmony();fxStatus("请先保存并渲染，再重新核对录音。");
+    }
+    row.hidden=!pin;
+    $("wide-pocket-apply").disabled=!pin?.wide||Boolean(fxWrite);
+    $("harmony-check").disabled=!pin?.harmony||Boolean(contextRead||fxWrite);
+    $("harmony-take").disabled=!harmonyChoices?.takes.length||Boolean(fxWrite);
+    $("harmony-apply").disabled=Boolean(fxWrite)||!pin?.harmony
+      ||harmonyChoices?.key!==key||!harmonyChoices?.takes.some(t=>String(t.ordinal)===value("harmony-take"));
+  }
+  function stillFx(pin) { return fxPin()?.key===pin.key && !fxDirty(); }
+  async function verifyHarmony(event) {
+    if(!event.isTrusted || fxWrite || contextRead) return;
+    const pin=fxPin();
+    if(!pin?.harmony || !stillFx(pin)) throw Error("请先保存并渲染当前选中段落。");
+    clearHarmony();
+    const req={controller:new AbortController()};
+    contextRead=req;syncLocalFx();
+    fxStatus("正在核对本段留存录音…");
+    try {
+      const query=new URLSearchParams({revision:pin.p.revision,section_id:pin.id});
+      const answer=await ui.apiRequest(base(pin.p)+"/retained-harmony-context?"+query,
+        {cache:"no-store",credentials:"same-origin",signal:req.controller.signal});
+      if(contextRead!==req || !stillFx(pin)) return;
+      if(answer.revision!==pin.p.revision || answer.generation_id!==pin.gen || answer.section_id!==pin.id
+         || !Number.isInteger(answer.note_midi) || answer.note_midi<40 || answer.note_midi>76
+         || !Array.isArray(answer.takes) || answer.takes.length>3 || !answer.takes.every(
+           (t,i)=>t?.ordinal===i+1 && typeof t.take_sha256==="string" && /^[0-9a-f]{64}$/.test(t.take_sha256)))
+        throw Error("留存录音上下文已变，请重新核对。");
+      harmonyChoices={key:pin.key,takes:answer.takes};
+      options($("harmony-take"),[["","选择留存录音"],...answer.takes.map(t=>[String(t.ordinal),"Take "+t.ordinal])]);
+      $("harmony-take").value="";
+      fxStatus(answer.takes.length?"谱面音高 MIDI "+answer.note_midi+" · 提交时校验文件与音高。":"本段没有留存主唱录音。");
+    } catch(error) {
+      if(contextRead===req && stillFx(pin) && error.name!=="AbortError") {
+        fxStatus("当前段落没有可用的和声录音。");
+      }
+    } finally {
+      if(contextRead===req) contextRead=null;
+      syncLocalFx();
+    }
+  }
+  async function applyLocalFx(event, mode) {
+    if(!event.isTrusted || fxWrite) return;
+    const pin=fxPin(), isHarmony=mode==="harmony";
+    if(!pin || !(isHarmony?pin.harmony:pin.wide) || !stillFx(pin))
+      throw Error("请先保存并渲染当前工程。");
+    const selectedTake=isHarmony&&harmonyChoices?.key===pin.key
+      &&harmonyChoices.takes.find(t=>String(t.ordinal)===value("harmony-take"));
+    if(isHarmony&&!selectedTake) throw Error("请先核对本段并选择一遍留存主唱。");
+    const prompt=isHarmony
+      ?"使用当前段落所选 Take "+selectedTake.ordinal+" 生成一枚谱面和声并重混母带？不改主唱或谱面。"
+      :"对全曲现有和弦伴奏应用 1–3.5 kHz 人声避让并重混母带？本次不改变主唱干声。";
+    if(!window.confirm(prompt)) { fxStatus("已取消，未提交。"); return; }
+    if(!stillFx(pin) || isHarmony && (harmonyChoices?.key!==pin.key
+       || String(selectedTake.ordinal)!==value("harmony-take"))) {
+      syncLocalFx();throw Error("工程、段落或录音选择已变，请重新确认。");
+    }
+    const body={revision:pin.p.revision,confirm_apply:true};
+    if(isHarmony){body.section_id=pin.id;body.take_sha256=selectedTake.take_sha256;}
+    fxWrite=pin;syncLocalFx();fxStatus("正在本地校验并重混…");
+    try {
+      const res=await ui.apiRequest(base(pin.p)+(isHarmony?"/retained-harmony":"/wide-vocal-pocket"),
+        {method:"POST",body,credentials:"same-origin"});
+      if(!stillFx(pin) || res.project?.project_id!==pin.p.project_id
+         || res.project?.revision!==pin.p.revision+1 || (res.project?.active_variant||"A")!==(pin.p.active_variant||"A")) {
+        ui.showToast("音频已提交，已保留当前编辑或段落。请核对版本后刷新。","warn");
+        return;
+      }
+      apply(res,pin.p,pin.id,false);
+      const g5=res.qa_report?.gates?.G5_acoustic_clarity?.passed;
+      fxStatus(g5===true?"已应用 · G5 通过":"已应用 · 请复核 G5");
+    } catch(error) {
+      if(stillFx(pin)) fxStatus("未提交 · "+error.message);
+      throw error;
+    } finally {
+      fxWrite=null;syncLocalFx();
+    }
+  }
   let rows=[];
   function tracklist() {
     let n=0;
@@ -326,6 +444,14 @@
       $("panel-pianoroll")?.classList?.toggle("tuning",value("pitch-mode")==="pitch");
       $("pitch-panel").hidden=value("pitch-mode")!=="pitch";sync();
     });
+    on("harmony-check","click",verifyHarmony);
+    on("harmony-take","change",syncLocalFx);
+    on("harmony-apply","click",e=>applyLocalFx(e,"harmony"));
+    on("wide-pocket-apply","click",e=>applyLocalFx(e,"wide"));
+    window.__museStore?.subscribe?.((_,reason)=>{
+      if($("local-vocal-fx")&&["section","tab","project","conflict"].includes(reason)) syncLocalFx();
+    });
+    if($("local-vocal-fx")) window.addEventListener?.("pagehide",clearHarmony);
     on("pitch-strength","input",()=>{$("pitch-pct").textContent=value("pitch-strength")+"%";});
     on("pitch-all","click",()=>tune(true));on("pitch-section","click",()=>tune());
     on("pitch-canvas","pointerdown",e=>{
