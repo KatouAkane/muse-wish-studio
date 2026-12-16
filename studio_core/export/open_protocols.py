@@ -12,9 +12,10 @@ import soundfile as sf
 
 from ..audio_qa_gate import compute_blueprint_hash
 from ..character import label, read_character_slot
+from ..dry_ownership import active_owner_version, open_leaves, read_active_index, require_legacy_index
 from ..safe_fs import (
     assert_safe_root_dir, directory_session, replace_session_entry,
-    safe_read_bytes, sha256_bytes, write_session_file,
+    open_session_file, safe_read_bytes, sha256_bytes, write_session_file,
 )
 from .export_suite import verify_render_credential
 from .storyboard_grid import storyboard
@@ -174,6 +175,47 @@ def _verified(root, name, digest, limit):
     return raw
 
 
+def _verified_pinned(directory, name, digest, limit):
+    with open_session_file(directory, name, max_bytes=limit) as stream:
+        raw = stream.read(limit + 1)
+    if not 0 < len(raw) <= limit or sha256_bytes(raw) != digest:
+        raise ValueError("Render changed: " + name)
+    return raw
+
+
+def _verify_flow_render(project, root, cred):
+    ok, reason = verify_render_credential(
+        root, expected_blueprint_hash=compute_blueprint_hash(project.blueprint),
+        expected_sample_rate=cred["sample_rate"], expected_engine_mode=project.engine_mode,
+        credential=cred, require_game_layers=project.blueprint.game_loop_mode)
+    if not ok:
+        raise ValueError("Stale or incomplete render: " + reason)
+
+
+def _owned_flow_inputs(store, project, root, cred):
+    # Snapshot and actual borrowed artifacts must still belong to the same
+    # pinned local project. Release the read lock before output installation.
+    with store.project_session(project.project_id, stable=True) as project_dir:
+        latest = store.load_project(project.project_id)
+        if (latest.revision != project.revision or latest.instance_id != project.instance_id
+            or latest.render_manifests.get("audio") != cred
+            or latest._directory_identity != project_dir.identity
+            or project._directory_identity != project_dir.identity):
+            raise ValueError("Render project changed before Flow handoff")
+        _verify_flow_render(project, root, cred)
+        with project_dir.directory(("audio",)) as audio:
+            idx = read_active_index(audio, cred, expected_tracks=cred["stems"])
+            vocal = idx.tracks.get("vocal")
+            if vocal is None:
+                raise ValueError("A verified dry vocal is required")
+            grid = storyboard(project.blueprint, credential=cred, owned_audio=(audio, idx))
+            with audio.directory((cred["generation_id"],)) as wet:
+                master = _verified_pinned(wet, "master.wav", cred["master"]["sha256"], 256 << 20)
+            with open_leaves(audio, idx, (vocal,)) as read:
+                voice = read(vocal)
+    return grid, master, voice
+
+
 def export_flow(store, project_id, directory, slug):
     """Resolve pinned render generations, including reused dry audio after a hot remix."""
     project = store.load_project(project_id)
@@ -187,13 +229,12 @@ def export_flow(store, project_id, directory, slug):
         raise ValueError("Render this arrangement with dry tracks first")
     audio = store.projects_dir / store.validate_project_id(project.project_id) / "audio"
     root, dry = audio / gen, audio / owner
-    ok, reason = verify_render_credential(
-        root, expected_blueprint_hash=compute_blueprint_hash(bp),
-        expected_sample_rate=cred["sample_rate"], expected_engine_mode=project.engine_mode,
-        credential=cred, require_game_layers=bp.game_loop_mode)
-    if not ok:
-        raise ValueError("Stale or incomplete render: " + reason)
+    if active_owner_version(cred) is not None:
+        grid, master, vocal = _owned_flow_inputs(store, project, root, cred)
+        return handoff_flow(directory, slug, grid, master, vocal)
+    _verify_flow_render(project, root, cred)
     index = json.loads(_verified(dry, "dry/index.json", cred["dry_digest"], 1 << 20))
+    require_legacy_index(index)
     vocal_hash = index["files"].get("vocal")
     if not vocal_hash:
         raise ValueError("A verified dry vocal is required")
