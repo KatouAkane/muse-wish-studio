@@ -1215,7 +1215,7 @@ def render_blueprint_stems_and_master(
     sample_rate: int = DEFAULT_SAMPLE_RATE,
     prefer_edge_tts: bool = False,
     swing_ratio: float = 0.04,
-    *, cache: DryCache | None = None,
+    *, cache: DryCache | None = None, wide_chord_pocket: bool = False,
 ) -> dict[str, Any]:
     """Synthesizes white-box stems, mixes via EQ/Sidechain/Reverb/Pan, and handles Game Loop continuity."""
     sr = max(8000, int(sample_rate))
@@ -1251,6 +1251,8 @@ def render_blueprint_stems_and_master(
 
     all_stem_names = list(canonical_names) + [tr.name for tr in extra_specs]
     restored = cache.restore(all_stem_names, render_samples) if cache else None
+    if wide_chord_pocket and not restored:
+        raise ValueError("Wide vocal pocket requires verified dry tracks")
     raw_stems: dict[str, np.ndarray] = restored[0] if restored else {
         name: np.zeros((render_samples, 2), dtype=np.float64)
         for name in all_stem_names
@@ -1533,18 +1535,27 @@ def render_blueprint_stems_and_master(
 
     from .studio_fx import envelope, process_strip
     pocket = envelope(raw_stems["vocal"], sr) if blueprint.vocal_gender != "instrumental" else None
+    if wide_chord_pocket and (pocket is None or any(
+        not max(float(raw_stems[name].max()), -float(raw_stems[name].min())) >= 1e-6
+        for name in ("vocal", "chords")
+    )):
+        raise ValueError("Wide vocal pocket requires audible verified vocal and chords")
 
     def mix_channel(name):
         raw_buf = raw_stems.pop(name).astype(np.float64,copy=False)
         spec = spec_map[name]
+        wide = wide_chord_pocket and name == "chords"
 
         def process():
             if max(float(raw_buf.max()), -float(raw_buf.min())) < 1e-9:
                 return raw_buf
-            ch = process_strip(raw_buf, sr, spec, kick_onsets_sorted, pocket, blueprint)
-            return ch
+            if wide:
+                return process_strip(raw_buf, sr, spec, kick_onsets_sorted, pocket, blueprint,
+                                     wide_chord_pocket=True)
+            return process_strip(raw_buf, sr, spec, kick_onsets_sorted, pocket, blueprint)
 
-        ch = cache.channel(spec, process) if cache else process()
+        # Never read or populate the shared legacy chord pre-fader FX entry.
+        ch = cache.channel(spec, process) if cache and not wide else process()
         from .mix_math import automate_fader
         automate_fader(ch,sr,blueprint,name,copy=False)
         gl, gr = (1.,1.) if blueprint.automation_lanes.get(name,{}).get("pan") else pan_to_stereo_gains(spec.pan)
@@ -1678,9 +1689,11 @@ def render_blueprint_to_files(
     sample_rate: int = DEFAULT_SAMPLE_RATE,
     prefer_edge_tts: bool = False,
     swing_ratio: float = 0.04,
-    *, replacement=None,
+    *, replacement=None, wide_chord_pocket: bool = False,
 ) -> dict[str, Any]:
     """Renders `master.wav`, `stems/*.wav`, and optional `game_layers/*.wav` to `output_dir` via safe handles."""
+    if wide_chord_pocket and replacement is not None:
+        raise ValueError("Wide vocal pocket cannot replace its verified source")
     out_root = Path(os.path.abspath(output_dir))
     with ExitStack() as paths:
         output = paths.enter_context(directory_session(out_root, create=True))
@@ -1693,7 +1706,7 @@ def render_blueprint_to_files(
             _write_stereo_pcm16(directory, name, samples, sr)
 
         cache.replacement = replacement
-        plan = None if replacement else cache.hot_master(stems)
+        plan = None if replacement or wide_chord_pocket else cache.hot_master(stems)
         if plan is not None:
             delta = plan.master.result()[1]
             rendered = {"duration_seconds": round(plan.frames / sr, 3), "loop_seamless_boundary_delta": delta}
@@ -1702,6 +1715,7 @@ def render_blueprint_to_files(
             rendered = render_blueprint_stems_and_master(
                 cache=cache, blueprint=blueprint, sample_rate=sample_rate,
                 prefer_edge_tts=prefer_edge_tts, swing_ratio=swing_ratio,
+                **({"wide_chord_pocket": True} if wide_chord_pocket else {}),
             )
             stem_paths = {}
             with ThreadPoolExecutor(max_workers=4, thread_name_prefix="stem") as pool:
