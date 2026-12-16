@@ -102,3 +102,30 @@ The report is a documentation-only follow-up to this tested head; the draft must
 **云端工程放行**：三轮迭代到此结束；按最新验收规则，最终同一提交的原有 push 与 [Draft PR #2](https://github.com/KatouAkane/muse-wish-studio-dot/pull/2) 门禁均通过后即可推进后续阶段。两种云端模式均为 0/24 次低于 500 ms，也均为 0/24 次低于 180 ms；Windows 实机完整路径 <180 ms 仍待验证，不阻塞本轮云端放行，也不等于性能目标已达成。
 
 有 Windows 实机时，可从门禁通过的同一提交运行 `python -B scripts/benchmark_remix.py --runs 24 --both`，记录 `runtime.native_dsp` 和两种模式的中位数/P95。旧 `check.ps1` 的混音数学检查不代替这项完整 HTTP 测量。
+
+## G6 · Wave M1：热编辑裁判与阶段验证
+
+范围：[Draft PR #3](https://github.com/KatouAkane/muse-wish-studio-dot/pull/3)（`dot/g6-muse-m1`）未合并、未发布。旧预检 [#270](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49776524865)（`6818bde`）每种仅测 2 次：punch 中位/P95 2002.333/2033.162 ms，vocal-tune 1961.363/1985.592 ms，各 0/2 <380 ms。它不是配对比较，不计成绩。
+
+正式裁判对照固定 G3 `70f01c1a884e394350507ec8b4e9b57b7815ef1e`。每轮同一 Linux runner、隔离进程、同一合成九轨（54.68 秒、44.1 kHz、6/8），每种 24 对不同热编辑，计时到完整环回 HTTP 响应最后一字节；冷启动和预热不计时，但仍核验输出与 QA。每次都是完整候选对该轮同机 G3，不是 R2/R3 在 CoW 上的增量，不能跨 runner 相加。两个模式的中位耗时都须至少改善 5%，且输出严格一致、全部 QA 通过才有采纳资格；完整路径的目标仍严格 <380 ms。
+
+| 试验 | punch 中位 / P95 / 最大（G3→候选，ms） | vocal-tune 中位 / P95 / 最大（G3→候选，ms） | 判定 |
+| --- | --- | --- | --- |
+| R1 CoW [`6947265` #331](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49812592426) | 2042.608→1950.976（+4.4860%） / 2136.869→2003.839 / 2145.111→2067.070 | 2041.443→1971.968（+3.4032%） / 2119.239→2055.041 / 2155.326→2055.105 | 两种均 <5%，调音也有共同 QA 未过 |
+| R2 有序总线分块 [`c66283d` #352](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49819943535) | 2620.925→1876.951（+28.3859%） / 2710.851→1970.428 / 2839.317→1987.006 | 2580.362→1882.951（+27.0276%） / 2636.146→1927.630 / 2738.976→1934.621 | 调音 QA 共同未过，不采纳 |
+| R2 缓存转换 [`cb78db0` #353](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49820028204) | 2496.924→2391.551（+4.2201%） / 2584.973→2448.583 / 2608.467→2488.156 | 2481.330→2432.385（+1.9725%） / 2521.075→2476.861 / 2553.552→2526.937 | 两种均 <5%，调音也有共同 QA 未过 |
+| R2 成品写入 [`7fe10d1` #354](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49820910991) | 2603.042→1828.686（+29.7481%） / 2694.552→1924.754 / 2834.258→1931.741 | 2533.814→1822.248（+28.0828%） / 2660.327→1868.562 / 2685.107→1925.481 | 调音 QA 共同未过，不采纳 |
+| R3 和弦前缀 [`8e10d73` #393](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49830432826) | 2559.831→1740.312（+32.0146%） / 2635.081→1791.433 / 2670.866→1802.415 | 2455.925→1710.693（+30.3442%） / 2511.262→1806.841 / 2571.027→1820.175 | 调音 G5 共同未过，不采纳 |
+
+以上各臂、各模式均 0/24 <380 ms。逐对核验母带与九条分轨的 PCM16 WAV 字节、解码 PCM 和 G1–G5 数值，均一致。punch 样本全部通过；R3 调音仅计时第 8–19 次（含两端，12 对）两组均未过 G5，冷启动、预热和其余计时样本通过。R1/R2 日志只保存了共同未过的汇总，不能据此指定编号。门禁结果一致不等于通过。
+
+受影响的干音 Float32 采样字节一致，实际读取并核验了借用干音。每种模式 26 对内部原始 FLOAT WAV 容器的差异均验证为 PEAK 时间戳（0 对容器字节相同，0 对有未解释差异），并非所有文件都字节相同。末次修订做了合成样本的本地导出与资格校验：两组各十个 ZIP 音频成员及五门禁一致，不代表实际发布。
+
+[#335 profiler](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49816858811/job/153488565605) 仅供定位：punch / vocal-tune 的单次完整观测约 2212 / 2280 ms；四个重算音轨效果从最早开始到最晚结束约 834 / 872 ms，母带归一化约 220 / 222 ms，独立五项 QA 约 234 / 239 ms，发布 RPC 约 129 / 125 ms。记录会扰动计时，重叠区间不能相加；RPC 也不是子进程 CPU 或 fsync 时间。该试验的独立普通门禁因本地缺固定 G1 对照未通过，不作为放行或提速证据。
+
+**结论：三个试验轮次已结束，无性能优化获采纳，不降低 5%、380 ms 或 QA 标准。** Windows 实机完整路径、生产音频和实际发布均未验证。
+
+- **MCP v5.0.0：** `eb8b075` 的 [push #376](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49826385894) 和 [PR #377](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49826406194) 同提交通过（各 206 通过、8 跳过）。TypeScript 和 413,869 B 单文件 UI 通过；真实 stdio 保留原 11 工具、`aux_pane`/`global` 双入口、同字节构建资源、引擎切换及过期 revision 拒绝。适用 G1–G5；缺项显示未评估。两次普通门禁均跳过性能手动步骤，未安装宿主、未部署。
+- **SFZ 后端：** `b3fad4d` 的 [push #400](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49834123224) 和 [PR #401](https://github.com/KatouAkane/muse-wish-studio-dot/actions/runs/49834142923) 同提交通过（各 210 通过、8 跳过）。保留原 66 条路由顺序与行为，加 1 条受限 SFZ 路由；57 个内置音色保留。浏览器接入与其他独立 G6 功能仍按各自结果验收，不在此宣称完成。
+
+本节只记录上述已验证提交；最新分支状态见草稿 PR Checks。
