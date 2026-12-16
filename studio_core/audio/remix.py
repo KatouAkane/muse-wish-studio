@@ -178,11 +178,12 @@ def _plan(pool, root, cred, bp, rate, qa, owner_run=None):
 
 
 @contextmanager
-def remix_source(root: Path | None, credential: dict | None, *, blueprint=None, rate=0, qa=None, owner_run=None):
+def remix_source(root: Path | None, credential: dict | None, *, blueprint=None, rate=0, qa=None,
+                 owner_run=None, allow_plan=True):
     with ThreadPoolExecutor(max_workers=6, thread_name_prefix="mix-plan") as pool:
         from .live_recorder import pending
         plan = (_plan(pool, root, credential or {}, blueprint, rate, qa, owner_run)
-                if qa and not pending.get() else None)
+                if allow_plan and qa and not pending.get() else None)
         token = _source.set((root, credential or {}, plan))
         ownership_token = _ownership.set(owner_run)
         try:
@@ -196,10 +197,18 @@ def _encode(obj):
     return json.dumps(obj, separators=(",", ":"), sort_keys=True, ensure_ascii=False).encode()
 
 
-def mix_signatures(blueprint):
+WIDE_CHORD_POCKET_SIGNATURE = "wide-vocal-pocket/1"
+
+
+def mix_signatures(blueprint, *, wide_chord_pocket=False):
     # M/S only changes the sum. Stems contain the post-gain, post-pan channel.
-    return {track.name: _hash(_encode([track.gain_db, track.pan, blueprint.automation_lanes.get(track.name), *_effects(track,blueprint)]))
-            for track in blueprint.tracks_mix}
+    signatures = {track.name: _hash(_encode([track.gain_db, track.pan, blueprint.automation_lanes.get(track.name), *_effects(track,blueprint)]))
+                  for track in blueprint.tracks_mix}
+    if wide_chord_pocket:
+        # Only this wet receipt changes domain. The next ordinary fast mix
+        # must re-encode chords even when its only UI edit was another fader.
+        signatures["chords"] = _hash(_encode([WIDE_CHORD_POCKET_SIGNATURE, signatures["chords"]]))
+    return signatures
 
 
 def _effects(spec, bp):
