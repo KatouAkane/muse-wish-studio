@@ -1,7 +1,7 @@
 """Linked stereo detection and gain control."""
 import numpy as np
 from scipy import signal
-from .mix_math import _library, _stereo, stereo_filter
+from .mix_math import _library, _real_stereo, _stereo, stereo_filter
 
 
 def _rms_blocks(audio, sr, release):
@@ -27,7 +27,18 @@ def _apply_gain(x, blocks, step):
     if lib:
         lib.mix_glue(x.ctypes.data, len(x), gain.ctypes.data, step)
     else:
-        x *= np.interp(np.arange(len(x)), np.arange(len(gain))*step, gain)[:,None]
+        _apply_portable_gain(x, gain, step)
+
+
+def _apply_portable_gain(x, gain, step):
+    # Absolute frame coordinates preserve the interpolator's rounding;
+    # use a bounded buffer rather than two arrays of whole-song length.
+    knots = np.arange(len(gain), dtype=np.float64) * step
+    tile = 65536
+    for start in range(0, len(x), tile):
+        stop = min(start + tile, len(x))
+        value = np.interp(np.arange(start, stop, dtype=np.float64), knots, gain)
+        x[start:stop] *= value[:, None]
 
 
 def pocket_eq(x, sr, env, amount):
@@ -72,6 +83,20 @@ def glue(x,sr,preset,reuse=False):
     if lib:
         blocks = np.empty((len(y)+step-1)//step)
         lib.mix_width(y.ctypes.data,len(y),pole,width,blocks.ctypes.data,step)
+    elif _real_stereo(y):
+        mid = y.mean(axis=1)
+        np.abs(mid, out=mid)
+        blocks = np.maximum.reduceat(mid, np.arange(0, len(y), step))
+        del mid
+        side = np.subtract(y[:, 0], y[:, 1])
+        side *= .5
+        low = signal.lfilter([1-pole], [1,-pole], side)
+        side *= width-1
+        low *= width
+        np.subtract(side, low, out=side)
+        y[:, 0] += side
+        y[:, 1] -= side
+        del side, low
     else:
         blocks = np.maximum.reduceat(abs(y.mean(axis=1)),np.arange(0,len(y),step))
         side = (y[:,0]-y[:,1])*.5
@@ -83,7 +108,7 @@ def glue(x,sr,preset,reuse=False):
     if lib:
         lib.mix_glue(y.ctypes.data,len(y),gain.ctypes.data,step)
     else:
-        y *= np.interp(np.arange(len(y)), np.arange(len(gain))*step, gain)[:,None]
+        _apply_portable_gain(y, gain, step)
     if preset == "lofi_analog":
         y = signal.lfilter([.65],[1,-.35],y,axis=0)
     return y
