@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import mimetypes
 import os
@@ -14,7 +15,9 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from studio_core.audio import AudioEngineRouter
 from studio_core.audio_qa_gate import compute_blueprint_hash
+from studio_core.dry_ownership import MAX_INDEX_BYTES, require_legacy_index
 from studio_core.export import QAEvaluationError, verify_render_credential
+from studio_core.export.export_suite import prepare_owned_release_source
 from studio_core import job_progress
 from studio_core.lyric_style_linter import lint_lyrics_lines
 from studio_core.model_router import MultiModelRouter
@@ -226,6 +229,13 @@ def register_delivery_routes(
                 verified_src_dir = audio_src_dir
                 verified_src_cred = audio_cred
 
+        try:
+            owned_source = prepare_owned_release_source(store, proj)
+        except (OSError, ValueError, RevisionConflictError):
+            raise HTTPException(status_code=409, detail="发行干轨来源校验未通过") from None
+        if owned_source is not None and verified_src_dir is None:
+            raise HTTPException(status_code=409, detail="发行母带校验未通过，请先按原采样率重混")
+        owned_kwargs = {"owned_source": owned_source} if owned_source is not None else {}
         if verified_src_dir is None and (audio_cred or {}).get("performance"):
             raise HTTPException(409,"实录母带校验未通过，请先按原采样率重混")
         if verified_src_dir is None:
@@ -262,7 +272,12 @@ def register_delivery_routes(
                         publish_in_place=False,
                         active_variant=active_variant,
                         generation_id=gen_id,
+                        **owned_kwargs,
                     )
+                except (OSError, ValueError):
+                    if owned_source is None:
+                        raise
+                    raise HTTPException(status_code=409, detail="发行音源已变化，请重新核对") from None
                 except QAEvaluationError as qa_exc:
                     job_progress.begin_publication()
                     store.revoke_release_qualification(
@@ -335,6 +350,7 @@ def register_artifact_routes(router: APIRouter, store: ProjectStore) -> None:
         if target.is_absolute() or target.drive or not target.parts or any(part.startswith(".") for part in target.parts):
             raise HTTPException(status_code=400, detail="Invalid artifact path")
         norm_rel = target.as_posix()
+        snapshot_size = None
         try:
             with store.project_session(project_id, stable=True) as directory:
                 proj = read_project(directory)
@@ -372,13 +388,33 @@ def register_artifact_routes(router: APIRouter, store: ProjectStore) -> None:
 
                 # 3. Single-handle TOCTOU-free open & streaming (with HTTP Range support for audio playback)
                 fh = open_session_file(directory, norm_rel)
+                lower = tuple(part.casefold() for part in rel_parts)
+                if (len(lower) == 4 and lower[0] == "audio" and lower[1].startswith("gen_")
+                    and lower[2:] == ("dry", "index.json")):
+                    with fh:
+                        raw = fh.read(MAX_INDEX_BYTES + 1)
+                    try:
+                        active = (proj.render_manifests or {}).get("audio") or {}
+                        active_owner = str(active.get("dry_generation") or active.get("generation_id") or "").casefold()
+                        if ("dry_owner_schema" in active and lower[1] == active_owner
+                            or not 0 < len(raw) <= MAX_INDEX_BYTES):
+                            raise ValueError("Internal or unverifiable dry index")
+                        meta = json.loads(raw)
+                        if not isinstance(meta, dict) or not isinstance(meta.get("files"), dict):
+                            raise ValueError("Unverifiable dry index")
+                        require_legacy_index(meta)
+                    except (ValueError, TypeError, RecursionError):
+                        raise HTTPException(status_code=404, detail="Artifact not found.") from None
+                    # Range still works on the exact checked legacy bytes. An
+                    # originally opened mutable file is never streamed afterward.
+                    snapshot_size, fh = len(raw), io.BytesIO(raw)
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=f"Artifact '{file_path}' not found.") from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         try:
-            file_size = os.fstat(fh.fileno()).st_size
+            file_size = snapshot_size if snapshot_size is not None else os.fstat(fh.fileno()).st_size
             media_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
             range_headers = request.headers.getlist("range")
             start = 0
