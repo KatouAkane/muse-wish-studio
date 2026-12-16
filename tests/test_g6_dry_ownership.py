@@ -47,14 +47,19 @@ def parsed(meta, generation):
 
 class DryOwnershipIndexTest(unittest.TestCase):
     def test_legacy_index_uses_single_owner_without_new_fields(self):
-        original = parsed(legacy(), A)
+        meta = {**legacy(), "punch_edges": {"vocal:verse": "dGVzdC1lZGdl"}}
+        original = parsed(meta, A)
+        self.assertNotIn("dGVzdC1lZGdl", repr(original))
         self.assertIsNone(original.version)
         self.assertEqual(original.owner_roots, {A})
         self.assertEqual(original.tracks["vocal"], DryLeaf(A, "vocal.wav", digest(VOCAL)))
         self.assertEqual(original.clips[digest(TAKE)].owner, A)
         detached = original.mutable_metadata()
         detached["files"].clear()
-        self.assertEqual(original.mutable_metadata(), legacy())
+        self.assertEqual(original.mutable_metadata(), meta)
+        raw = encode(meta)
+        with self.assertRaisesRegex(ValueError, "requires immutable bytes"):
+            parse_index(bytearray(raw), A, digest(raw))
 
     def test_transition_uses_one_new_track_and_exact_borrowed_leaves(self):
         old = parsed(legacy(), A)
