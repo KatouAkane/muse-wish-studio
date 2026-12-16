@@ -42,6 +42,7 @@ from studio_core.export import (
     export_project_bundle,
     verify_render_credential,
 )
+from studio_core.export.export_suite import prepare_owned_release_source
 from studio_core.live_director import apply_director_action
 from studio_core.lyric_style_linter import lint_lyrics_lines
 from studio_core.model_router import MultiModelRouter
@@ -161,6 +162,8 @@ def _export_project_local(
     store: ProjectStore,
     project: SongProject,
     sample_rate: int = DEFAULT_SAMPLE_RATE,
+    *,
+    owned_source=None,
 ) -> tuple[dict[str, Any], SongProject]:
     bp_hash = compute_blueprint_hash(project.blueprint)
     base_rev = int(project.revision)
@@ -168,6 +171,11 @@ def _export_project_local(
 
     src_audio_dir = _resolve_committed_audio_dir(store, project)
     src_audio_cred = project.render_manifests.get("audio")
+    if owned_source is None:
+        owned_source = prepare_owned_release_source(store, project)
+    if owned_source is not None and src_audio_dir is None:
+        raise ValueError("Verified audio source is unavailable for release")
+    owned_kwargs = {"owned_source": owned_source} if owned_source is not None else {}
     with store.prepared_stage(project, "export") as stage:
         stage_dir, final_gen_dir, gen_id = stage.path, stage.final, stage.generation
         gen_rel_dir = f"export/{gen_id}"
@@ -183,6 +191,7 @@ def _export_project_local(
                 publish_in_place=False,
                 active_variant=active_variant,
                 generation_id=gen_id,
+                **owned_kwargs,
             )
         except QAEvaluationError as qa_exc:
             store.revoke_release_qualification(
@@ -550,40 +559,58 @@ def _cmd_qa(args: argparse.Namespace) -> int:
         print(f"[ERROR] {exc}", file=sys.stderr)
         return 2
 
-    src_audio_dir = _resolve_committed_audio_dir(store, proj)
-    bp_hash = compute_blueprint_hash(proj.blueprint)
-    cred_ok = False
-    if src_audio_dir is not None:
-        cred_ok, _ = verify_render_credential(
-            src_audio_dir,
-            expected_blueprint_hash=bp_hash,
-            expected_sample_rate=args.sample_rate,
-            expected_engine_mode=proj.engine_mode,
-            credential=proj.render_manifests.get("audio"),
-            require_game_layers=bool(proj.blueprint.game_loop_mode),
-        )
-    needs_render = not cred_ok
-
-    if needs_render:
-        if args.no_render:
-            print(f"[ERROR] Rendered master.wav missing or stale for '{proj.project_id}' and --no-render set.", file=sys.stderr)
-            return 2
-        _, qa_dict, proj = _render_project_local(store, proj, sample_rate=args.sample_rate)
-    else:
-        assert src_audio_dir is not None
-        master_wav = src_audio_dir / "master.wav"
-        qa = run_audio_qa_gate(proj.blueprint, master_wav, sample_rate=args.sample_rate)
-        qa_dict = qa.to_dict()
-        proj.qa_report = qa_dict
-        store.save_project(proj)
-
-    export_res = None
+    owned_source = None
     if args.export:
         try:
-            export_res, proj = _export_project_local(store, proj, sample_rate=args.sample_rate)
-        except (RevisionConflictError, QAEvaluationError) as exc:
+            owned_source = prepare_owned_release_source(store, proj)
+        except (OSError, ValueError, RevisionConflictError) as exc:
             print(f"[ERROR] {exc}", file=sys.stderr)
             return 3
+    if owned_source is not None:
+        # An owned export runs the actual release QA with its verified dry vocal.
+        # Do not run a prior wet-only audit or cold-render away the live take.
+        try:
+            export_res, proj = _export_project_local(store, proj, sample_rate=args.sample_rate,
+                                                     owned_source=owned_source)
+        except (OSError, ValueError, RevisionConflictError, QAEvaluationError) as exc:
+            print(f"[ERROR] {exc}", file=sys.stderr)
+            return 3
+        qa_dict = export_res["qa_report"]
+    else:
+        src_audio_dir = _resolve_committed_audio_dir(store, proj)
+        bp_hash = compute_blueprint_hash(proj.blueprint)
+        cred_ok = False
+        if src_audio_dir is not None:
+            cred_ok, _ = verify_render_credential(
+                src_audio_dir,
+                expected_blueprint_hash=bp_hash,
+                expected_sample_rate=args.sample_rate,
+                expected_engine_mode=proj.engine_mode,
+                credential=proj.render_manifests.get("audio"),
+                require_game_layers=bool(proj.blueprint.game_loop_mode),
+            )
+        needs_render = not cred_ok
+
+        if needs_render:
+            if args.no_render:
+                print(f"[ERROR] Rendered master.wav missing or stale for '{proj.project_id}' and --no-render set.", file=sys.stderr)
+                return 2
+            _, qa_dict, proj = _render_project_local(store, proj, sample_rate=args.sample_rate)
+        else:
+            assert src_audio_dir is not None
+            master_wav = src_audio_dir / "master.wav"
+            qa = run_audio_qa_gate(proj.blueprint, master_wav, sample_rate=args.sample_rate)
+            qa_dict = qa.to_dict()
+            proj.qa_report = qa_dict
+            store.save_project(proj)
+
+        export_res = None
+        if args.export:
+            try:
+                export_res, proj = _export_project_local(store, proj, sample_rate=args.sample_rate)
+            except (OSError, ValueError, RevisionConflictError, QAEvaluationError) as exc:
+                print(f"[ERROR] {exc}", file=sys.stderr)
+                return 3
 
     payload = {
         "project_id": proj.project_id,
