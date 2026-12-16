@@ -1,283 +1,429 @@
-"""Bounded G6 preflight for the real local punch and pitch-tune endpoints.
+"""Isolated G6 judge. Use python -I -B scripts/benchmark_performance_edit.py.
 
-Run each mode in a fresh interpreter. This is not the 24-response G6 acceptance
-trial, and it never gets called by the ordinary push/PR gate.
+No network fetch; the exact G3 Git object must already be in the trusted checkout.
 """
 from __future__ import annotations
+
+import sys
+
+if __name__ == "__main__" and not sys.flags.isolated:
+    raise SystemExit("Invoke this judge with python -I -B to isolate launcher imports")
 
 import argparse
 from contextlib import contextmanager
 import hashlib
-from http.client import HTTPConnection
-import io
 import json
-import math
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from queue import Empty, Queue
 import re
-import socket
+import shutil
 import statistics
+import subprocess
+import tarfile
 import tempfile
 from threading import Thread
-from time import perf_counter
-from urllib.parse import urlencode
+from time import monotonic
 
-import numpy as np
-import soundfile as sf
-import uvicorn
-
-from benchmark_remix import GATES, SAMPLE_RATE, WISH_FIXTURE, portable_dsp, runtime, stable_sha256
-from studio_core.audio import live_recorder as live
-from studio_core.audio.offline_synth import canonical_pcm16_info
-from studio_core.audio_qa_gate import run_audio_qa_gate
-from studio_core.models import WishBlueprint, compute_blueprint_hash
-from studio_core.safe_fs import directory_session, open_session_file
-
-
+REPO = "KatouAkane/muse-wish-studio-dot"
+BRANCH = "refs/heads/dot/g6-muse-m1"
 G3 = "70f01c1a884e394350507ec8b4e9b57b7815ef1e"
-FIXTURE = (9, 54.68, "6/8", 44100)
-TARGET_SECONDS = 0.380
-GENERATION = re.compile(r"gen_[0-9]{8}_[0-9]{6}_[a-f0-9]{8}")
-PROJECT = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}")
-TRACK = re.compile(r"[a-zA-Z0-9_-]{1,64}")
-DIGEST = re.compile(r"[a-f0-9]{64}")
+SOURCE = Path(__file__).resolve().parents[1]
+THIS = "scripts/benchmark_performance_edit.py"
+WITNESS = "scripts/_performance_edit_witness.py"
+TREES = frozenset(("backend", "studio_core", "packs"))
+LIMIT = 64 << 20
+WIRE = 64 << 10
+TARGET_NS = 380_000_000
+MODES = ("punch", "vocal-tune")
+SHA = re.compile(r"[0-9a-f]{40}")
+ILLEGAL_SUFFIXES = {".dll", ".so", ".dylib", ".exe", ".pyd", ".pyc", ".env", ".key", ".pem", ".p12", ".pfx"}
 
 
-class PreflightError(RuntimeError):
-    """A fixed safe public witness failure label."""
+class JudgeError(RuntimeError):
+    pass
 
 
-def require(condition, label):
-    if not condition:
-        raise PreflightError(label)
+def require(ok, label):
+    if not ok:
+        raise JudgeError(label)
 
 
-def sha(raw):
-    return hashlib.sha256(raw).hexdigest()
+def stable(obj):
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":"),
+                                     allow_nan=False).encode()).hexdigest()
 
 
-def isolate(root):
-    home = root / "home"
-    home.mkdir()
-    projects = root / "data" / "projects"
-    os.environ.update(HOME=str(home), USERPROFILE=str(home),
-        MUSEWISH_DATA_ROOT=str(projects.parent), MUSEWISH_PROJECTS_DIR=str(projects),
-        MUSEWISH_CONTROL_DIR=str(root / "control"),
-        MUSEWISH_LOCAL_GPU_URL="http://127.0.0.1:19999")
-    for key in ("MUSEWISH_REMOTE_GPU_URL", "MUSEWISH_WORKER_TOKEN",
-                "OPENAI_BASE_URL", "OPENAI_API_KEY", "OPENAI_MODEL",
-                "MUSEWISH_EXPECT_ROOT", "MUSEWISH_EXPECT_PROJECTS_DIR"):
-        os.environ.pop(key, None)
-    return projects
+def private_env(root, *, child=False):
+    def make(rel):
+        folder = root / rel
+        folder.mkdir(parents=True, exist_ok=False)
+        return str(folder)
+
+    home, temp = make("home"), make("tmp")
+    env = {
+        "HOME": home, "USERPROFILE": home, "TMPDIR": temp, "TEMP": temp, "TMP": temp,
+        "APPDATA": make("appdata"), "LOCALAPPDATA": make("localappdata"),
+        "XDG_CONFIG_HOME": make("xdg/config"), "XDG_DATA_HOME": make("xdg/data"),
+        "XDG_CACHE_HOME": make("xdg/cache"), "PYTHONHASHSEED": "42",
+        "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "PATH": os.defpath,
+        "TZ": "UTC", "NO_PROXY": "127.0.0.1",
+    }
+    if os.name == "nt":
+        for key in ("SYSTEMROOT", "WINDIR"):
+            if key in os.environ:
+                env[key] = os.environ[key]
+    if child:
+        env.update({
+            "MUSEWISH_G6_WORKER_ROOT": str(root),
+            "MUSEWISH_DATA_ROOT": make("data"), "MUSEWISH_PROJECTS_DIR": make("data/projects"),
+            "MUSEWISH_CONTROL_DIR": make("control"), "MUSEWISH_MODELS_DIR": make("models"),
+            "MUSEWISH_GPU_EXCHANGE_DIR": make("exchange"),
+            "MUSEWISH_LOCAL_GPU_URL": "http://127.0.0.1:1",
+        })
+    else:
+        env.update(GIT_TERMINAL_PROMPT="0", GIT_CONFIG_NOSYSTEM="1",
+                   GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull,
+                   GIT_LITERAL_PATHSPECS="1", GIT_OPTIONAL_LOCKS="0")
+    return env
+
+
+def git_exe():
+    if os.name == "nt":
+        for root in (Path("C:/Program Files"), Path("C:/Program Files (x86)")):
+            exe = root / "Git/cmd/git.exe"
+            if exe.is_file():
+                return str(exe)
+    return shutil.which("git", path=os.defpath)
+
+
+def git(env, *args):
+    exe = git_exe()
+    require(exe and Path(exe).is_absolute(), "approved Git binary unavailable")
+    cmd = [exe, "-C", str(SOURCE), "-c", "credential.helper=", "-c", "http.extraheader=",
+           "-c", "http.https://github.com/.extraheader=", "-c", "core.hooksPath=" + os.devnull,
+           "--no-pager", *args]
+    res = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                         shell=False, timeout=30, check=False)
+    require(res.returncode == 0 and len(res.stdout) <= WIRE, "immutable source read failed")
+    return res.stdout
+
+
+def source_id(env, paired):
+    resolved = Path(os.fsdecode(git(env, "rev-parse", "--show-toplevel").strip())).resolve()
+    require(resolved == SOURCE, "repository root mismatch")
+    allowed = (f"https://github.com/{REPO}", f"https://github.com/{REPO}.git")
+    for argv in (("config", "--local", "--get-all", "remote.origin.url"),
+                 ("remote", "get-url", "--all", "origin")):
+        urls = git(env, *argv).decode().splitlines()
+        require(len(urls) == 1 and urls[0] in allowed, "unapproved origin")
+    head = git(env, "rev-parse", "--verify", "HEAD^{commit}").decode().strip()
+    require(SHA.fullmatch(head), "unresolved exact HEAD")
+    same_text = (SOURCE / THIS).read_bytes().replace(b"\r\n", b"\n") == git(env, "show", head + ":" + THIS)
+    require(same_text, "controller is not the tracked exact source")
+    actions = os.environ.get("GITHUB_ACTIONS") == "true"
+    if actions:
+        require(os.environ.get("GITHUB_SERVER_URL") == "https://github.com"
+                and os.environ.get("GITHUB_REPOSITORY") == REPO
+                and os.environ.get("GITHUB_WORKFLOW") == "Dot Gate (muse-wish-studio)"
+                and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+                and os.environ.get("GITHUB_REF") == BRANCH
+                and os.environ.get("GITHUB_SHA") == head
+                and Path(os.environ.get("GITHUB_WORKSPACE", "")).resolve() == SOURCE,
+                "judge is outside the authorized manual workflow ref")
+    else:
+        require(git(env, "symbolic-ref", "--quiet", "HEAD").decode().strip() == BRANCH,
+                "local judge requires the trusted G6 branch checkout")
+    if paired:
+        exact = git(env, "rev-parse", "--verify", G3 + "^{commit}").decode().strip()
+        require(exact == G3, "local exact G3 object unavailable")
+        if not actions:
+            git(env, "merge-base", "--is-ancestor", G3, head)
+        # Detached depth-1 objects are not an ancestry witness. Actions pins both
+        # immutable sources, and the branch ancestry is verified separately.
+    return head
+
+
+def unpack(archive, target):
+    require(0 < archive.stat().st_size <= LIMIT, "source archive exceeds budget")
+    target.mkdir()
+    used, total = set(), 0
+    with tarfile.open(archive, mode="r:") as tar:
+        for item in tar:
+            p = PurePosixPath(item.name)
+            lower = p.as_posix().lower()
+            require(len(used) < 600 and p.parts and p.parts[0] in TREES
+                    and p.as_posix() == item.name.rstrip("/")
+                    and ".." not in p.parts and not any(c in item.name for c in ("\\", ":", "\x00"))
+                    and lower not in used and (item.isdir() or item.type in (tarfile.REGTYPE, tarfile.AREGTYPE))
+                    and not p.name.lower().startswith((".env", "id_rsa", "id_ed25519"))
+                    and p.suffix.lower() not in ILLEGAL_SUFFIXES,
+                    "unexpected tracked source entry")
+            used.add(lower)
+            out = target.joinpath(*p.parts)
+            if item.isdir():
+                out.mkdir(parents=True, exist_ok=True)
+                continue
+            require(item.size >= 0 and total + item.size <= LIMIT, "source member exceeds budget")
+            total += item.size
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with tar.extractfile(item) as data, out.open("xb") as product:
+                shutil.copyfileobj(data, product, length=64 << 10)
+            require(out.stat().st_size == item.size, "short tracked source copy")
+    require(all((target / p).is_dir() for p in TREES), "snapshot lacks required project trees")
+
+
+def snapshot(env, work, sha, role):
+    require(SHA.fullmatch(sha) and role in ("control", "candidate"), "invalid immutable snapshot id")
+    archive = work / ("source-" + role + ".tar")
+    git(env, "archive", "--format=tar", "--output=" + str(archive), sha, "--", *sorted(TREES))
+    target = work / ("source-" + role)
+    unpack(archive, target)
+    archive.unlink()
+
+
+class Child:
+    def __init__(self, driver, work, mode, role, deadline):
+        self.deadline = deadline
+        self.label = f"{mode}/{role}"
+        location = work / (mode + "-" + role)
+        location.mkdir()
+        cwd = location / "cwd"
+        cwd.mkdir()
+        child_env = private_env(location, child=True)
+        for key in ("ImageOS", "ImageVersion"):
+            val = os.environ.get(key, "")
+            if re.fullmatch(r"[A-Za-z0-9_.-]{1,40}", val):
+                child_env[key] = val
+        self.runner = subprocess.Popen(
+            [sys.executable, "-B", "-s", "-P", str(driver), mode, role],
+            env=child_env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, shell=False,
+        )
+        self.messages = Queue()
+        self.stdout_reader = Thread(target=self.read_witness, daemon=True)
+        self.stdout_reader.start()
+
+    def read_witness(self):
+        try:
+            for _ in range(53):
+                line = self.runner.stdout.readline(WIRE + 1)
+                if not line or len(line) > WIRE:
+                    break
+                self.messages.put(json.loads(line))
+        except (OSError, ValueError):
+            pass
+        finally:
+            self.messages.put(None)
+
+    def call(self, operation, **args):
+        remaining = self.deadline - monotonic()
+        require(remaining > 0, "whole judge witness deadline")
+        position = f"{self.label}/{operation}/{args.get('n', '-') }"
+        self.runner.stdin.write(json.dumps({"op": operation, **args}, allow_nan=False).encode() + b"\n")
+        self.runner.stdin.flush()
+        try:
+            obj = self.messages.get(timeout=min(120, remaining))
+        except Empty:
+            raise JudgeError("isolated witness response timeout " + position) from None
+        require(isinstance(obj, dict) and obj.get("ok") is True,
+                "isolated witness integrity failure " + position)
+        return obj
+
+    def close(self):
+        p = self.runner
+        if p.poll() is None:
+            p.terminate()
+            try:
+                p.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait(timeout=10)
+        p.stdin.close()
+        p.stdout.close()
+        self.stdout_reader.join(timeout=2)
+
+    def finish(self, *, formal=False):
+        value = self.call("finish", formal=formal)
+        require(self.runner.wait(timeout=30) == 0, "isolated witness shutdown failure")
+        return value
 
 
 @contextmanager
-def loopback(app):
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind(("127.0.0.1", 0))
-        address = sock.getsockname()
-        server = uvicorn.Server(uvicorn.Config(
-            app, host=address[0], port=address[1], log_level="critical", access_log=False,
-            timeout_keep_alive=120,
-        ))
-        thread = Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
-        thread.start()
-        connection = HTTPConnection(*address, timeout=180)
-        try:
-            deadline = perf_counter() + 20
-            while not server.started:
-                require(thread.is_alive() and perf_counter() < deadline, "loopback startup failed")
-                thread.join(.01)
-
-            def request(method, route, payload=None, *, wav=None):
-                if wav is not None:
-                    body, mime = wav, "audio/wav"
-                elif payload is not None:
-                    body, mime = json.dumps(payload, allow_nan=False).encode(), "application/json"
-                else:
-                    body, mime = None, "application/json"
-                t0 = perf_counter()
-                connection.request(method, route, body, {"Content-Type": mime})
-                response = connection.getresponse()
-                raw = response.read((16 << 20) + 1)
-                seconds = perf_counter() - t0
-                # Do not echo error snippets, paths, payload, or result text.
-                require(response.status == 200 and len(raw) <= 16 << 20,
-                        f"local HTTP {method} failed: status={response.status}")
-                return json.loads(raw), seconds
-
-            yield request
-        finally:
-            connection.close()
-            server.should_exit = True
-            thread.join(20)
-            require(not thread.is_alive(), "loopback shutdown failed")
-
-
-def checked_file(directory, relative, limit):
-    with open_session_file(directory, relative, max_bytes=limit) as stream:
-        result = stream.read(limit + 1)
-    require(0 < len(result) <= limit, "invalid bounded file")
-    return result
-
-
-def read_evidence(store, project, qa, names):
-    """Read physical files independently of receipts and keep only digest metadata."""
-    pid = project["project_id"]
-    cred = project["render_manifests"]["audio"]
-    generation = cred["generation_id"]
-    owner = cred.get("dry_generation") or generation
-    require(PROJECT.fullmatch(pid) and GENERATION.fullmatch(generation) and GENERATION.fullmatch(owner)
-            and cred["generation_dir"] == "audio/" + generation
-            and cred["engine_mode"] == "symbolic_whitebox" and cred["sample_rate"] == SAMPLE_RATE
-            and cred["committed_revision"] == project["revision"]
-            and cred["active_variant"] == project["active_variant"]
-            and cred["blueprint_hash"] == compute_blueprint_hash(WishBlueprint.from_dict(project["blueprint"]))
-            and set(cred["stems"]) == names, "scope or revision did not commit")
-    gates = qa["gates"]
-    require(set(gates) == GATES and bool(qa["passed"]) == all(v["passed"] for v in gates.values()),
-            "five-gate evidence is missing or inconsistent")
-    wet, pcm = {}, {}
-    with directory_session(store) as root, root.directory((pid, "audio")) as audio:
-        with audio.directory((generation,)) as current:
-            for track in ("master", *sorted(names)):
-                relative = "master.wav" if track == "master" else "stems/" + track + ".wav"
-                record = cred["master"] if track == "master" else cred["stems"][track]
-                raw = checked_file(current, relative, 32 << 20)
-                wet[track] = sha(raw)
-                require(wet[track] == record["sha256"] and canonical_pcm16_info(raw[:44])
-                        == (SAMPLE_RATE, len(raw) - 44), "physical master or stem evidence disagrees")
-                pcm[track] = sha(memoryview(raw)[44:])
-        with audio.directory((owner, "dry")) as index_dir:
-            index_raw = checked_file(index_dir, "index.json", 1 << 20)
-        require(sha(index_raw) == cred["dry_digest"], "physical dry index evidence disagrees")
-        index = json.loads(index_raw)
-        files = index["files"]
-        require(set(files) == names and all(DIGEST.fullmatch(v) for v in files.values()),
-                "dry manifest track set is incomplete")
-        owners = index.get("track_owners")
-        if owners is not None:
-            require(isinstance(owners, dict) and set(owners) == names
-                    and all(GENERATION.fullmatch(item) for item in owners.values()), "dry owner map is invalid")
-        vocal_owner = owners["vocal"] if owners is not None else owner
-        with audio.directory((vocal_owner, "dry")) as leaf:
-            raw = checked_file(leaf, "vocal.wav", 40 << 20)
-        require(sha(raw) == files["vocal"], "physical affected dry vocal evidence disagrees")
-    with sf.SoundFile(io.BytesIO(raw)) as stream:
-        require(stream.samplerate == SAMPLE_RATE and stream.channels == 2 and stream.subtype == "FLOAT",
-                "affected dry vocal format disagrees")
-        voice = stream.read(dtype="float32", always_2d=True)
-    require(np.isfinite(voice).all() and len(voice) > SAMPLE_RATE * 54, "affected dry vocal does not match load")
-    return {
-        "wet_wav_sha256": wet, "wet_pcm16_sha256": pcm, "dry_vocal_wav_sha256": files["vocal"],
-        "dry_vocal_float32_sha256": sha(np.asarray(voice, dtype="<f4").tobytes()),
-        "dry_manifest_hashes": dict(files), "five_gates_sha256": stable_sha256(gates),
-        "five_gates_passed": bool(qa["passed"]),
-    }, voice
-
-
-def benchmark(mode, count, store):
-    from backend.app import create_app
-
-    app = create_app(projects_dir=store, local_gpu_url="http://127.0.0.1:19999")
-    with loopback(app) as request:
-        created, _ = request("POST", "/api/wish", {**WISH_FIXTURE, "use_byok_playwright": False})
-        initial = created["project"]
-        bp = WishBlueprint.from_dict(initial["blueprint"])
-        names = {t.name for t in bp.tracks_mix}
-        fixture = (len(names), initial["blueprint"]["duration_seconds"], bp.time_sig, SAMPLE_RATE)
-        require(fixture == FIXTURE and all(TRACK.fullmatch(n) for n in names), "preflight fixture changed")
-        path = "/api/projects/" + initial["project_id"]
-        baseline, cold_seconds = request("POST", path + "/render",
-            {"engine_mode":"symbolic_whitebox", "sample_rate":SAMPLE_RATE, "run_qa":True,
-             "prefer_edge_tts":False})
-        project = baseline["project"]
-        cold, cold_voice = read_evidence(store, project, baseline["qa_report"], names)
-        info, _ = request("GET", path + "/vocal-pitch")
-        require(info["revision"] == project["revision"], "pitch metadata revision changed")
-        unlocked = {section.id for section in bp.sections if not section.locked}
-        blob = next((b for b in info["blobs"] if b["section"] in unlocked
-                     and 25 <= round(b["center"]) <= 99), None)
-        require(blob is not None, "fixture contains no voiced unlocked blob")
-        section = blob["section"]
-        start, end = live.window(bp, section, SAMPLE_RATE, len(cold_voice))
-        original = cold_voice[start:end]
-        require(len(original) > SAMPLE_RATE // 2, "affected section outside the fixture")
-
-        durations, observed = [], []
-        previous = cold
-        for number in range(count + 1):
-            # First distinct edit is an unscored primer. Never time a no-op/retry.
-            revision = project["revision"]
-            if mode == "punch":
-                gain = np.float32(.92 + number * .035)
-                body = live.wav(np.ascontiguousarray(original * gain), SAMPLE_RATE)
-                query = urlencode(dict(revision=revision, track="vocal", section=section, take=0,
-                                       offset=0, auto="false", gate=-80))
-                outcome, seconds = request("POST", path + "/takes?" + query, wav=body)
-            else:
-                aim = round(blob["center"]) + (-1 if number % 2 else 1)
-                outcome, seconds = request("POST", path + "/vocal-tune",
-                    {"revision":revision, "section":section, "blob":blob["id"],
-                     "target":aim, "strength":.45 + number * .05})
-            project = outcome["project"]
-            require(project["revision"] == revision + 1, "edit did not publish exactly once")
-            evidence, voice = read_evidence(store, project, outcome["qa_report"], names)
-            require(evidence["wet_wav_sha256"]["master"] != previous["wet_wav_sha256"]["master"]
-                    and evidence["dry_vocal_wav_sha256"] != previous["dry_vocal_wav_sha256"],
-                    "performance edit produced no new audio")
-            require(all(evidence["dry_manifest_hashes"][n] == cold["dry_manifest_hashes"][n]
-                        for n in names if n != "vocal"), "an unrelated dry track changed")
-            previous = evidence
-            if number:
-                observed.append(evidence)
-                durations.append(seconds)
-            else:
-                primer_ms = round(seconds * 1000, 3)
-                primer_sha = stable_sha256(evidence)
-
-        generation = project["render_manifests"]["audio"]["generation_id"]
-        master = store / project["project_id"] / "audio" / generation / "master.wav"
-        with portable_dsp():
-            qa = run_audio_qa_gate(bp, master, sample_rate=SAMPLE_RATE, dry_vocal=voice,
-                                  engine_mode="symbolic_whitebox")
-        require(stable_sha256(qa.gates) == observed[-1]["five_gates_sha256"],
-                "portable final five-gate report disagrees")
-
-    elapsed = sorted(durations)
-    numeric = [round(value * 1000, 3) for value in durations]
-    return {
-        "schema": "musewish/g6-performance-preflight/1", "preflight_only": True, "comparison_base": G3,
-        "fixture": {"tracks":fixture[0], "song_seconds":fixture[1], "meter":fixture[2], "sample_rate":fixture[3]},
-        "operation":mode, "runtime":runtime(), "cold_render_ms":round(cold_seconds * 1000, 3),
-        "unscored_primer_ms":primer_ms, "unscored_primer_sha256":primer_sha, "hot_ms":numeric, "samples":count,
-        "median_ms":round(statistics.median(elapsed) * 1000, 3),
-        "p95_ms":round(elapsed[math.ceil(count * .95) - 1] * 1000, 3),
-        "max_ms":round(elapsed[-1] * 1000, 3), "strict_under_380ms":sum(x < TARGET_SECONDS for x in elapsed),
-        "all_five_gates_passed":all(row["five_gates_passed"] for row in [cold, *observed]),
-        "baseline_receipt":cold, "evidence_sha256":stable_sha256(observed),
-        "master_sequence_sha256":stable_sha256([r["wet_wav_sha256"]["master"] for r in observed]),
-        "stem_sequence_sha256":stable_sha256([{k:v for k,v in r["wet_wav_sha256"].items() if k != "master"} for r in observed]),
-        "pcm16_sequence_sha256":stable_sha256([r["wet_pcm16_sha256"] for r in observed]),
-        "acoustic_sequence_sha256":stable_sha256([r["five_gates_sha256"] for r in observed]),
-        "affected_dry_sequence_sha256":stable_sha256([[r["dry_vocal_wav_sha256"],r["dry_vocal_float32_sha256"]] for r in observed]),
-    }
-
-
-def main():
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--mode", required=True, choices=("punch","vocal-tune"))
-    cli.add_argument("--runs", type=int, default=2, choices=(1,2,3))
-    args = cli.parse_args()
+def worker(driver, work, mode, role, deadline):
+    child = Child(driver, work, mode, role, deadline)
     try:
-        with tempfile.TemporaryDirectory(prefix="muse-g6-preflight-") as temp:
-            result = benchmark(args.mode, args.runs, isolate(Path(temp)))
-        print("MUSEWISH_G6_PREFLIGHT " + json.dumps(result, sort_keys=True, allow_nan=False), flush=True)
-    except PreflightError as failure:
-        print("MUSEWISH_G6_PREFLIGHT_ERROR " + json.dumps({"operation":args.mode, "check":str(failure)}), flush=True)
+        yield child
+    finally:
+        child.close()
+
+
+def elapsed_report(rows):
+    ns = [row["elapsed_ns"] for row in rows]
+    require(ns and all(type(x) is int and x > 0 for x in ns), "invalid timing")
+    ordered = sorted(ns)
+    m = len(ordered) // 2
+    # Compare median without floating-point or display rounding.
+    mid_sum = ordered[m] * 2 if len(ordered) % 2 else ordered[m - 1] + ordered[m]
+    p95 = ordered[(95 * len(ordered) + 99) // 100 - 1]
+    return {"samples": len(ns), "median_ns_x2": mid_sum, "median_ms": round(mid_sum / 2e6, 3),
+            "p95_ns": p95, "p95_ms": round(p95 / 1e6, 3),
+            "max_ns": ordered[-1], "max_ms": round(ordered[-1] / 1e6, 3),
+            "strict_under_380ms": sum(x < TARGET_NS for x in ns),
+            "median_target_met": mid_sum < 2 * TARGET_NS}
+
+
+def gain_ge_five(control, candidate):
+    return 100 * candidate["median_ns_x2"] <= 95 * control["median_ns_x2"]
+
+
+def compare_pair(control, candidate):
+    require(control["phase"] == candidate["phase"] and control["plan"] == candidate["plan"],
+            "paired fixture, input or sequence changed")
+    for key in ("wet_wav", "wet_pcm", "five_gates", "gates_passed"):
+        require(control[key] == candidate[key], "user hard paired " + key + " mismatch")
+    require(control["dry_pcm"] == candidate["dry_pcm"], "affected internal dry PCM mismatch")
+    if control["dry_raw"] == candidate["dry_raw"]:
+        return "raw_exact"
+    if (control["dry_peak_only_sha"] is not None
+            and control["dry_peak_only_sha"] == candidate["dry_peak_only_sha"]):
+        return "verified_peaktime_only"
+    return "other_internal_container_difference"
+
+
+def pair_mode(driver, work, mode, deadline):
+    with (worker(driver, work, mode, "control", deadline) as a,
+          worker(driver, work, mode, "candidate", deadline) as b):
+        cold_a, cold_b = a.call("init"), b.call("init")
+        require(cold_a["runtime"] == cold_b["runtime"], "paired dependency or platform mismatch")
+        require(cold_a["dry_owner_schema"] is None and cold_b["dry_owner_schema"] is None,
+                "cold baseline must remain a flat legacy generation")
+        raw = [compare_pair(cold_a, cold_b)]
+        ca, cb = [], []
+        control_dry, candidate_dry = [cold_a["physical_dry_tree_sha256"]], [cold_b["physical_dry_tree_sha256"]]
+        all_gates_passed = cold_a["gates_passed"]
+        for n in range(25):
+            punch = a.call("prepare_punch", n=n)["input_sha"] if mode == "punch" else None
+            first, second = (a, b) if (n + MODES.index(mode)) % 2 == 0 else (b, a)
+            x = first.call("edit", n=n, input_sha=punch)
+            y = second.call("edit", n=n, input_sha=punch)
+            c, d = (x, y) if first is a else (y, x)
+            require(c["dry_owner_schema"] is None and c["dry_borrowed_tracks"] == 0
+                    and type(d["dry_owner_schema"]) is int and d["dry_owner_schema"] == 1
+                    and d["dry_borrowed_tracks"] == 8,
+                    "control was not flat or active candidate did not borrow eight verified tracks")
+            raw.append(compare_pair(c, d))
+            control_dry.append(c["physical_dry_tree_sha256"])
+            candidate_dry.append(d["physical_dry_tree_sha256"])
+            all_gates_passed &= c["gates_passed"]
+            if n:
+                ca.append(c)
+                cb.append(d)
+        exit_a, exit_b = a.finish(formal=True), b.finish(formal=True)
+        require(exit_a["portable_gates_match"] and exit_b["portable_gates_match"],
+                "independent portable five-gate final mismatch")
+        fa, fb = exit_a["model_formal_release"], exit_b["model_formal_release"]
+
+    ac, bc = elapsed_report(ca), elapsed_report(cb)
+    wet_chain = [{"phase": row["phase"], "wet_wav": row["wet_wav"], "wet_pcm": row["wet_pcm"],
+                  "five_gates": row["five_gates"]} for row in ca]
+    formal_ok = (fa["qualified"] is True and fb["qualified"] is True and fa == fb
+                 and fa["verified_audio_members"] == 10)
+    unexplained = raw.count("other_internal_container_difference")
+    evidence_ok = all_gates_passed and formal_ok and unexplained == 0
+    gain = (1 - bc["median_ns_x2"] / ac["median_ns_x2"]) * 100
+    relative_ok = gain_ge_five(ac, bc)
+    return {"mode": mode, "control": ac, "candidate": bc, "runtime": cold_a["runtime"],
+            "all_five_gates_passed_cold_primer_and_measured": all_gates_passed,
+            "user_hard_committed_audio": {"samples_per_arm": 24, "wet_pcm16_wav_files": 10,
+                "raw_wav_byte_identity": True, "decoded_pcm16_byte_identity": True, "five_gate_values_identity": True,
+                "sha256": stable(wet_chain)},
+            "internal_dry_witness": {"affected_float_pcm_bytes_equal": True,
+                "control_physical_raw_tree_chain_sha256": stable(control_dry),
+                "candidate_physical_raw_tree_chain_sha256": stable(candidate_dry),
+                "candidate_verified_borrowed_tracks_each_edit": 8,
+                "candidate_verified_borrowed_takes_total": sum(r["dry_borrowed_clips"] for r in cb),
+                "raw_float_wav_exact_samples": raw.count("raw_exact"),
+                "validated_peak_timestamp_only_samples": raw.count("verified_peaktime_only"),
+                "unexplained_raw_container_samples": unexplained,
+                "raw_float_wav_match_all": raw.count("raw_exact") == len(raw),
+                "coverage": "cold + primer + 24 timed"},
+            "formal_model_release_witness": {"scope": "last timed revision only; synthetic local export",
+                "control": fa, "candidate": fb, "ten_actual_exported_wav_pcm_and_five_gate_identity": formal_ok},
+            "median_paired_delta_ns": statistics.median(
+                d["elapsed_ns"] - c["elapsed_ns"] for c, d in zip(ca, cb, strict=True)),
+            "median_gain_percent": round(gain, 4), "median_gain_ge_five_percent": relative_ok,
+            "ratchet_eligible_for_this_mode": evidence_ok and relative_ok,
+            "scoped_performance_acceptance_met": evidence_ok and relative_ok and bc["median_target_met"]}
+
+
+def preflight(driver, work, mode, runs, deadline):
+    with worker(driver, work, mode, "candidate", deadline) as w:
+        cold = w.call("init")
+        rows = []
+        for n in range(runs + 1):
+            p = w.call("prepare_punch", n=n)["input_sha"] if mode == "punch" else None
+            result = w.call("edit", n=n, input_sha=p)
+            if n:
+                rows.append(result)
+            else:
+                primer = result
+        require(w.finish()["portable_gates_match"], "independent final gates mismatch")
+    return {"schema": "musewish/g6-performance-preflight/1", "operation": mode,
+            "preflight_only": True, "comparison_base": G3, "runtime": cold["runtime"],
+            "fixture": {"tracks": 9, "song_seconds": 54.68, "meter": "6/8", "sample_rate": 44100},
+            "cold_render_ms": round(cold["elapsed_ns"] / 1e6, 3),
+            "unscored_primer_ms": round(primer["elapsed_ns"] / 1e6, 3),
+            "hot_ms": [round(item["elapsed_ns"] / 1e6, 3) for item in rows],
+            "all_five_gates_passed": all(row["gates_passed"] for row in (cold, primer, *rows)),
+            **elapsed_report(rows)}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__)
+    group = ap.add_mutually_exclusive_group(required=True)
+    group.add_argument("--mode", choices=MODES)
+    group.add_argument("--paired", action="store_true")
+    ap.add_argument("--runs", type=int)
+    opts = ap.parse_args(argv)
+    runs = opts.runs if opts.runs is not None else (24 if opts.paired else 2)
+    if (opts.paired and runs != 24) or (not opts.paired and runs not in (1, 2, 3)):
+        ap.error("paired needs exactly 24; preflight needs 1–3")
+    try:
+        with tempfile.TemporaryDirectory(prefix="muse-g6-judge-") as tmp:
+            work = Path(tmp).resolve()
+            env_root = work / "provenance"
+            env_root.mkdir()
+            env = private_env(env_root)
+            head = source_id(env, opts.paired)
+            snapshot(env, work, head, "candidate")
+            if opts.paired:
+                snapshot(env, work, G3, "control")
+            driver = work / "driver" / Path(WITNESS).name
+            driver.parent.mkdir()
+            witness_bytes = git(env, "show", head + ":" + WITNESS)
+            with driver.open("xb") as output:
+                output.write(witness_bytes)
+            deadline = monotonic() + (510 if opts.paired else 180)
+            for mode in (MODES if opts.paired else (opts.mode,)):
+                (work / ("fixture-" + mode)).mkdir()
+            if opts.paired:
+                results = [pair_mode(driver, work, m, deadline) for m in MODES]
+                data = {"schema": "musewish/g6-paired-judge/1", "control_sha": G3, "candidate_sha": head,
+                        "witness_sha256": hashlib.sha256(witness_bytes).hexdigest(), "one_runner": True,
+                        "actions_manual": os.environ.get("GITHUB_ACTIONS") == "true", "results": results,
+                        "ratchet_eligible_both_modes": all(r["ratchet_eligible_for_this_mode"] for r in results),
+                        "absolute_and_relative_targets_met_both_modes": all(
+                            r["scoped_performance_acceptance_met"] for r in results)}
+                print("MUSEWISH_G6_PAIRED " + json.dumps(data, sort_keys=True, allow_nan=False), flush=True)
+            else:
+                data = preflight(driver, work, opts.mode, runs, deadline)
+                print("MUSEWISH_G6_PREFLIGHT " + json.dumps(data, sort_keys=True, allow_nan=False), flush=True)
+    except JudgeError as error:
+        print("MUSEWISH_G6_JUDGE_ERROR " + str(error), flush=True)
         return 1
-    except Exception as failure:
-        print("MUSEWISH_G6_PREFLIGHT_ERROR " + json.dumps({"operation":args.mode, "type":type(failure).__name__}), flush=True)
+    except (OSError, KeyError, ValueError, TypeError, subprocess.SubprocessError) as error:
+        print("MUSEWISH_G6_JUDGE_ERROR " + type(error).__name__, flush=True)
         return 1
     return 0
 
