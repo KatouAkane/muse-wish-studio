@@ -1,15 +1,24 @@
 """Guarded loopback Harmony from a physical synthetic retained section take."""
 from collections import OrderedDict
+from contextlib import contextmanager
+from http.client import HTTPConnection
 import io
+import json
 import os
 from pathlib import Path
+import shutil
+import socket
+import subprocess
 from tempfile import TemporaryDirectory
+from threading import Thread
+from time import monotonic
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
 
 import numpy as np
 import soundfile as sf
+import uvicorn
 
 from backend import app as backend_app
 from studio_core.audio import live_recorder, remix
@@ -46,6 +55,41 @@ def pcm(raw, dtype="float32"):
     return samples
 
 
+@contextmanager
+def mounted_site(app):
+    """Bind one throwaway loopback listener; return the real native frontend origin."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        listener.bind(("127.0.0.1", 0))
+        origin = f"http://127.0.0.1:{listener.getsockname()[1]}"
+        server = uvicorn.Server(uvicorn.Config(app, log_level="critical", access_log=False))
+        worker = Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+        worker.start()
+        conn = HTTPConnection(*listener.getsockname(), timeout=100)
+        try:
+            limit = monotonic()+12
+            while not server.started:
+                if not worker.is_alive() or monotonic() >= limit:
+                    raise RuntimeError("Synthetic native app failed to open")
+                worker.join(.01)
+            def call(method, path, payload=None, *, wav=None, origin=None, with_headers=False):
+                mime = "audio/wav" if wav is not None else "application/json"
+                raw = wav if wav is not None else json.dumps(payload).encode() if payload is not None else None
+                headers = {"Content-Type": mime}
+                if origin is not None:
+                    headers["Origin"] = origin
+                conn.request(method, path, raw, headers)
+                reply = conn.getresponse()
+                out = reply.status, json.loads(reply.read())
+                return (*out, {name.lower(): value for name, value in reply.getheaders()}) if with_headers else out
+            yield origin, call
+        finally:
+            conn.close()
+            server.should_exit = True
+            worker.join(16)
+            if worker.is_alive():
+                raise RuntimeError("Synthetic native app failed to shut down")
+
+
 class RetainedHarmonyActivationTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
@@ -57,7 +101,7 @@ class RetainedHarmonyActivationTests(unittest.TestCase):
         self.enterContext(patch.object(remix, "_fx", OrderedDict()))
         self.app = backend_app.create_app(packs_dir=physical.SOURCE/"packs", local_gpu_url=env["MUSEWISH_LOCAL_GPU_URL"])
         self.store = self.app.state.store
-        self.call = self.enterContext(physical.loopback(self.app))
+        self.origin, self.call = self.enterContext(mounted_site(self.app))
 
     def ok(self, method, path, payload=None, **kwargs):
         status, reply = self.call(method, path, payload, **kwargs)
@@ -197,6 +241,63 @@ class RetainedHarmonyActivationTests(unittest.TestCase):
         self.assertTrue(locked.blueprint.sections[1].locked)
         self.denied(locked_pid, locked_api+"/retained-harmony", locked_q)
         self.assertEqual(self.capture(locked_pid)[3], locked_wet)
+
+
+    def test_harmony_context_scope_privacy_and_three_candidate_cap(self):
+        pid, api, wave, q, _ = self.seed()
+        for scale in (.98, .97, .96):
+            self.record(pid, api, wave*scale)
+        project, index, _, wet = self.capture(pid)
+        row = index.mutable_metadata()["takes"]["vocal:tone"]
+        self.assertEqual(len(row), 3)
+        path = api+"/retained-harmony-context"
+        query = urlencode(dict(revision=project.revision, section_id="tone"))
+        status, payload, headers = self.call("GET", path+"?"+query, with_headers=True)
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get("cache-control"), "no-store")
+        expected_context = {"revision": project.revision, "section_id": "tone",
+                                   "generation_id": project.render_manifests["audio"]["generation_id"],
+                                   "note_midi": TARGET_MIDI, "takes": [
+                                       {"ordinal": i, "take_sha256": digest}
+                                       for i, digest in enumerate(row, 1)]}
+        self.assertTrue(payload == expected_context, "Scoped context differs from the exact retained rows")
+        out = urlencode(dict(revision=project.revision, section_id="outside"))
+        self.assertEqual(self.call("GET", path+"?"+out)[1]["takes"], [])
+        stale = urlencode(dict(revision=q["revision"], section_id="tone"))
+        for query_text, expected, kwargs in (
+            (query, 403, {"origin": "https://outside.invalid"}),
+            (stale, 409, {}),
+            (query+"&revision=1", 422, {}),
+            (query+"&track=chords", 422, {}),
+            ("revision=1&section_id=..%2Fprivate", 422, {}),
+        ):
+            status, body = self.call("GET", path+"?"+query_text, **kwargs)
+            self.assertEqual(status, expected, body)
+            self.assertNotIn("takes", body)
+        after, _, _, after_wet = self.capture(pid)
+        self.assertEqual(after.revision, project.revision)
+        self.assertEqual(after_wet, wet)
+
+    def test_mounted_chromium_explicit_confirm_and_actual_local_vocal_edits(self):
+        node = shutil.which("node")
+        chrome = next((exe for name in ("google-chrome", "chromium", "chromium-browser", "msedge")
+                       if (exe := shutil.which(name))), None)
+        if not (node and chrome):
+            self.skipTest("Node/Chromium unavailable; no mounted local-vocal proof here")
+        pid, _, _, _, (prior, owned_before, dry_before, wet_before) = self.seed()
+        script = physical.SOURCE/"tests/g6_local_harmony_chromium.cjs"
+        result = subprocess.run([node, str(script), chrome, self.origin, pid, str(prior.revision)],
+                                cwd=self.root, encoding="utf-8", capture_output=True, timeout=100, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        self.assertIn("G6_LOCAL_VOCAL_BROWSER_PASS", result.stdout)
+        after, owner, dry, wet = self.capture(pid)
+        self.assertEqual(after.revision, prior.revision+2)
+        self.assertEqual(after.blueprint.to_dict(), prior.blueprint.to_dict())
+        self.assertEqual(owned_before.clips, owner.clips)
+        self.assertEqual({k for k in wet if wet[k]!=wet_before[k]}, {"harmony", "chords", "master"})
+        self.assertEqual({k for k in dry if dry[k]!=dry_before[k]}, {"harmony"})
+        self.assertEqual(pcm(dry["harmony"])[:START].tobytes(), pcm(dry_before["harmony"])[:START].tobytes())
+        self.assertEqual(pcm(dry["harmony"])[END:].tobytes(), pcm(dry_before["harmony"])[END:].tobytes())
 
 
 if __name__ == "__main__":
