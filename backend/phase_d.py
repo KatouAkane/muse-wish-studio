@@ -7,7 +7,7 @@ import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 from starlette.concurrency import run_in_threadpool
 
@@ -203,6 +203,81 @@ def register(app,store,router,snapshot,render,view,sem,local,temp):
                 raise HTTPException(409, "未提交宽频避让：当前干声校验失败或和弦音轨未改变") from exc
             return dict(view(pid), qa_report=qa, pocket_profile=WIDE_CHORD_POCKET_SIGNATURE)
 
+    def retained_harmony_source(pid, revision):
+        from studio_core.audio.remix import mix_signatures
+
+        p, c, _ = source(pid, revision)
+        if (c.get("engine_mode") != "symbolic_whitebox" or c.get("prefer_edge_tts") is not False
+                or p.blueprint.game_loop_mode or p.blueprint.vocal_gender == "instrumental"
+                or c.get("mix_signatures") != mix_signatures(p.blueprint)
+                or c.get("master_automation") != p.blueprint.automation_lanes.get("master", {})
+                or c.get("master_preset") != p.blueprint.master_preset
+                or c.get("switches") != [[t.mute, t.solo] for t in p.blueprint.tracks_mix]):
+            raise HTTPException(409, "Harmony needs the current local legacy-mix audio")
+        return p, c
+
+    @api.get(path+"/retained-harmony-context")
+    def retained_harmony_context(pid: str, request: Request):
+        from studio_core.dry_ownership import OWNER_SCHEMA, read_active_index
+
+        no_store = {"Cache-Control": "no-store"}
+        query = request.query_params
+        revisions, sections = query.getlist("revision"), query.getlist("section_id")
+        if (set(query) != {"revision", "section_id"} or len(revisions) != 1 or len(sections) != 1
+                or not re.fullmatch(r"[1-9][0-9]{0,15}", revisions[0])
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,47}", sections[0])):
+            raise HTTPException(422, "需提供当前工程版本与段落", headers=no_store)
+        revision, section_id = int(revisions[0]), sections[0]
+        if revision > 9007199254740991:
+            raise HTTPException(422, "工程版本超出支持范围", headers=no_store)
+        try:
+            p, c = retained_harmony_source(pid, revision)
+            bp = p.blueprint
+            sections = [s for s in bp.sections if s.id == section_id]
+            if len(sections) != 1 or any(s.locked for s in bp.sections):
+                raise ValueError("Ineligible Harmony section")
+            section = sections[0]
+            notes = section.track_notes.get("harmony") or []
+            pitch = notes[0].get("pitch") if len(notes) == 1 else None
+            if type(pitch) is not int or not 40 <= pitch <= 76:
+                raise ValueError("Ineligible Harmony note")
+            beat, length = notes[0].get("beat"), notes[0].get("duration")
+            section_beats = section.bars*bp.beats_per_bar()
+            sr = c.get("sample_rate")
+            if (type(sr) is not int or not 16000 <= sr <= 48000
+                    or type(beat) not in (float, int) or type(length) not in (float, int)
+                    or not 0 <= beat < section_beats or not 0 < length <= section_beats-beat
+                    or not .35 <= length*(60./max(48, int(bp.bpm))) <= 2):
+                raise ValueError("Ineligible Harmony note span")
+            solo = any(t.solo for t in bp.tracks_mix)
+            for name in ("vocal", "harmony"):
+                specs = [t for t in bp.tracks_mix if t.name == name == t.role]
+                if (len(specs) != 1 or not (specs[0].solo if solo else not specs[0].mute)
+                        or specs[0].active_sections and not (
+                            {section.id, section.kind} & set(specs[0].active_sections))):
+                    raise ValueError("Ineligible Harmony or lead track")
+            with store.stable_audio_snapshot(p) as (current, audio):
+                if current.render_manifests.get("audio") != c:
+                    raise ValueError("Stale Harmony context")
+                index = read_active_index(audio, c, expected_tracks=c["stems"])
+                if index.version != OWNER_SCHEMA or not {"harmony", "vocal"}.issubset(index.tracks):
+                    raise ValueError("Unowned Harmony context")
+                takes = index.mutable_metadata().get("takes", {})
+                row = takes.get("vocal:"+section_id, ())
+                if len(row) > 3 or any(key.startswith("harmony:") and entries for key, entries in takes.items()):
+                    raise ValueError("Blocked Harmony context")
+                choices = [{"ordinal": i, "take_sha256": digest} for i, digest in enumerate(row, 1)
+                           if digest in index.clips]
+                if len(choices) != len(row):
+                    raise ValueError("Unowned Harmony take")
+        except HTTPException as exc:
+            code = 404 if exc.status_code == 404 else 409
+            raise HTTPException(code, "当前版本没有可核对的和声录音", headers=no_store) from None
+        except (RevisionConflictError, KeyError, OSError, RuntimeError, TypeError, ValueError):
+            raise HTTPException(409, "请核对当前谱面、段落与留存录音", headers=no_store) from None
+        return JSONResponse({"revision": revision, "section_id": section_id, "generation_id": c["generation_id"],
+                             "note_midi": pitch, "takes": choices}, headers=no_store)
+
     @api.post(path+"/retained-harmony")
     async def retained_harmony(pid: str, request: Request):
         if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
@@ -220,19 +295,10 @@ def register(app,store,router,snapshot,render,view,sem,local,temp):
             raise HTTPException(400, "Confirm this retained Harmony edit explicitly")
 
         def apply_note():
-            from studio_core.audio.remix import mix_signatures
-
             if not sem.acquire(blocking=False):
                 raise HTTPException(503, "No local DSP slot is available for Harmony")
             try:
-                p, c, _ = source(pid, q.revision)
-                if (c.get("engine_mode") != "symbolic_whitebox" or c.get("prefer_edge_tts") is not False
-                        or p.blueprint.game_loop_mode or p.blueprint.vocal_gender == "instrumental"
-                        or c.get("mix_signatures") != mix_signatures(p.blueprint)
-                        or c.get("master_automation") != p.blueprint.automation_lanes.get("master", {})
-                        or c.get("master_preset") != p.blueprint.master_preset
-                        or c.get("switches") != [[t.mute, t.solo] for t in p.blueprint.tracks_mix]):
-                    raise HTTPException(409, "Harmony needs the current local legacy-mix audio")
+                p, c = retained_harmony_source(pid, q.revision)
                 edit = live._prepare_retained_harmony(store, p, c, q.section_id, q.take_sha256)
                 token = live.pending.set(edit)
                 try:
