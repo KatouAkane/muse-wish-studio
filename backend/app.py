@@ -280,6 +280,7 @@ def _render_and_attach(
     voice_id: str = "",
     auto_split_stems: bool = True,
     remix_revision: int | None = None,
+    *, wide_chord_pocket: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any], SongProject]:
     from studio_core.audio.remix import mix_signatures, remix_source
 
@@ -349,6 +350,9 @@ def _render_and_attach(
     owned_alias = (not edit and remix_root is not None and engine_mode == "symbolic_whitebox"
                    and credential.get("engine_mode") == "symbolic_whitebox"
                    and "dry_owner_schema" in credential and not bp_snapshot.game_loop_mode and not repaint_section_id)
+    if wide_chord_pocket and (not owned_alias or remix_revision is None
+                              or any(section.locked for section in bp_snapshot.sections)):
+        raise HTTPException(409, "宽频避让需要当前、未锁段的本地干声")
     if edit_proof is not None or owned_alias:
         from studio_core.audio._dry_owner_edit import DryOwnerRun
         dry_run = DryOwnerRun(lambda: store.stable_audio_snapshot(project), edit=edit_proof)
@@ -356,6 +360,7 @@ def _render_and_attach(
     with remix_source(
         remix_root, credential, blueprint=bp_snapshot if engine_mode == "symbolic_whitebox" or reuse_gpu else None,
         rate=sample_rate, qa=run_audio_qa_gate, owner_run=dry_run,
+        **({"allow_plan": False} if wide_chord_pocket else {}),
     ) as plan, store.prepared_stage(project, "audio") as stage:
         stage_dir, final_gen_dir, gen_id = stage.path, stage.final, stage.generation
         if dry_run is not None:
@@ -369,7 +374,8 @@ def _render_and_attach(
             if remix_revision is not None and dry_key != credential.get("dry_key"):
                 raise HTTPException(409, "编曲已改变，请先渲染完整母带")
             if dry_key == credential.get("dry_key"):
-                render_res = render_blueprint_to_files(bp_snapshot,stage_dir,sample_rate,prefer_edge_tts)
+                render_res = render_blueprint_to_files(bp_snapshot,stage_dir,sample_rate,prefer_edge_tts,
+                    **({"wide_chord_pocket": True} if wide_chord_pocket else {}))
                 if not render_res["remixed"]:
                     raise HTTPException(409, "干声校验失败，请重新渲染")
                 render_res.update(engine=credential["engine_mode"], stems_split=credential.get("stems_split",False))
@@ -439,8 +445,20 @@ def _render_and_attach(
                 if remixed and (edit or credential.get("performance")):
                     audio_cred.update(performance=True, takes=edit["takes"] if edit else credential.get("takes",{}),
                                       live_vocal=bool(credential.get("live_vocal") or edit and edit["track"]=="vocal"))
-                audio_cred["mix_signatures"] = mix_signatures(bp_snapshot)
+                audio_cred["mix_signatures"] = mix_signatures(bp_snapshot,
+                    **({"wide_chord_pocket": True} if wide_chord_pocket else {}))
                 audio_cred["master_automation"] = bp_snapshot.automation_lanes.get("master",{})
+            if wide_chord_pocket:
+                before, after = credential["stems"], audio_cred["stems"]
+                if (audio_cred.get("dry_digest") != credential["dry_digest"]
+                        or audio_cred.get("dry_generation") != credential["dry_generation"]
+                        or before.keys() != after.keys() or any(
+                            rec["sha256"] != after[name]["sha256"] for name, rec in before.items()
+                            if name != "chords"
+                        )):
+                    raise ValueError("Wide vocal pocket changed unrelated audio")
+                if before["chords"]["sha256"] == after["chords"]["sha256"]:
+                    raise ValueError("Wide vocal pocket would not change the chord stem")
             run_qa = run_qa or remixed
             if run_qa:
                 job_progress.report(0.93, "正在执行音频门禁")
