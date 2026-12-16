@@ -204,6 +204,13 @@ def main(argv: list[str] | None = None) -> int:
             env=env,
         )
 
+        print("[G3] Baseline offline remix benchmark (fader and automation, 24 trials each)", flush=True)
+        _run_checked(
+            [sys.executable, "-B", str(PROJECT_ROOT / "scripts" / "benchmark_remix.py"), "--runs", "24", "--both"],
+            cwd=tmp_path,
+            env=env,
+        )
+
     print("[5/5] Bytecode & source-repo hygiene check (zero __pycache__ / *.pyc / projects / .musewish-control)")
     _verify_bytecode_and_worktree_hygiene(PROJECT_ROOT)
 
