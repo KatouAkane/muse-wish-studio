@@ -316,7 +316,8 @@ def independent_pitch_windows(samples, begin, end, sr, np):
         fundamental = coverage = None
         if strongest:
             lines = np.array([row[0] for row in strongest])
-            powers = np.square([row[1] for row in strongest])
+            relative = np.array([row[1] for row in strongest])
+            powers = np.square(relative)
             total = np.sum(powers)
             tolerance = np.maximum(6., .013*lines)
             fits = []
@@ -330,6 +331,14 @@ def independent_pitch_windows(samples, begin, end, sr, np):
                     if not np.any(mask):
                         continue
                     if len(lines)>1 and len(set(harmonics[mask]))<2:
+                        continue
+                    # A low common divisor can fit weak unrelated lines and
+                    # accidentally outrank the dominant harmonic family. Admit
+                    # actual strong first harmonics, or adjacent strong orders
+                    # (missing fundamental). One fifth of peak amplitude is
+                    # about -14 dB, independent of score, target and QA rules.
+                    support = {int(order) for order in harmonics[mask & (relative>=.20)]}
+                    if 1 not in support and not any(order+1 in support for order in support):
                         continue
                     n, selected, power = harmonics[mask], lines[mask], powers[mask]
                     fitted = float(np.sum(n*selected*power)/np.sum(n*n*power))

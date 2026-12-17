@@ -71,6 +71,33 @@ class EditV50ObservationTests(unittest.TestCase):
         self.assertTrue(judge.assess_independent_pitch(trusted,target,69,7)["qualified"])
         self.assertFalse(judge.assess_independent_pitch(trusted,wrong_octave,69,7)["qualified"])
 
+    def test_spectral_fundamental_does_not_follow_faint_third_or_fake_octave(self):
+        import numpy as np
+        sr = 22000
+        t = np.arange(sr, dtype=float)/sr
+
+        def witness(signal):
+            stereo = np.column_stack((signal,signal))
+            return judge.independent_pitch_windows(stereo, sr//4, 3*sr//4, sr,np)
+
+        def tone(hz):
+            return np.sin(2*np.pi*hz*t)
+
+        expected = witness(tone(440) + .37*tone(880) + .24*tone(1320)
+                           + .07*tone(440/3) + .06*tone(4*440/3))
+        self.assertAlmostEqual(expected["harmonic_hz"],440,delta=2)
+        self.assertAlmostEqual(expected["period_hz"],440,delta=2)
+        self.assertTrue(all(abs(w["peaks"][0]["hz"]-440)<2 for w in expected["windows"]))
+        self.assertTrue(judge.assess_independent_pitch(
+            dict(harmonic_hz=293.66,period_hz=293.66),expected,69,7)["qualified"])
+
+        actual_low = witness(.33*tone(220) + .64*tone(440) + .42*tone(660))
+        self.assertTrue(all(abs(w["peaks"][0]["hz"]-440)<2 for w in actual_low["windows"]))
+        self.assertAlmostEqual(actual_low["harmonic_hz"],220,delta=2)
+        self.assertAlmostEqual(actual_low["period_hz"],220,delta=2)
+        self.assertFalse(judge.assess_independent_pitch(
+            dict(harmonic_hz=293.66,period_hz=293.66),actual_low,69,7)["qualified"])
+
     def test_failed_gate_is_observed_not_reclassified_and_no_unbounded_fields(self):
         g5 = "G5_acoustic_clarity"
         raw = {"gates": {g5: dict(passed=False, pitch_error_cents=18.1, clarity_db=-25.3,
