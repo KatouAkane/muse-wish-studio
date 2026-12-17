@@ -57,6 +57,7 @@
   }
   function sync() {
     const p=project();
+    syncPhrase();
     if(!ui || !p?.blueprint || !$("live-track")?.replaceChildren || typeof Option==="undefined") return;
     const k=p.project_id+":"+p.revision;
     if(signature!==k) {
@@ -103,6 +104,7 @@
     return {start:0,length:start,bar};
   }
   function stopMonitors() {
+    releasePhrase();
     ui.stopPlayback();
     for(const id of ["live-player","pitch-player","mv-audio"]) $(id)?.pause?.();
   }
@@ -212,7 +214,7 @@
     if(!project()?.blueprint || !$("pitch-canvas")?.getContext) return;
     const p=project(),cred=p.render_manifests?.audio;
     if(!cred?.dry_digest || cred.active_variant!==(p.active_variant||"A")) {
-      pitchKey="";measured=null;
+      pitchKey="";measured=null;syncPhrase();
       if($("pitch-note")) $("pitch-note").textContent="请先渲染当前工程";
       $("pitch-canvas").width=1;
       return;
@@ -220,13 +222,14 @@
     const id=ui.state.activeSectionId,key=p.project_id+":"+p.revision+":"+id;
     if(key===pitchKey) return;
     pitchKey=key;
-    measured=null;
+    measured=null;syncPhrase();
     $("pitch-note").textContent="测量 F0…";
     $("pitch-canvas").width=1;
     try {
       const data=await ui.apiRequest(base(p)+"/vocal-pitch?section="+encodeURIComponent(id));
       if(key!==pitchKey) return;
-      measured={...data, ...timing(p.blueprint,id),id,p};
+      measured={...data, ...timing(p.blueprint,id),id,p,gen:cred.generation_id};
+      syncPhrase();
       $("pitch-note").textContent=data.blobs.length?"拖动音块移调 · 细线为实测 F0":"该段未测到人声";
       $("pitch-player").src=ui.state.artifactUrls.master_wav;
       $("pitch-player").currentTime=measured.start;
@@ -277,6 +280,92 @@
     const {p,id,revision}=measured;
     const body={revision,section:all?"":id,strength:Number(value("pitch-strength"))/100,...one};
     apply(await ui.apiRequest(base(p)+"/vocal-tune",{method:"POST",body}),p,id);
+  }
+  let phraseView=null, phraseRequest=null, phraseUrl="";
+  const phraseStatus=text=>{if($("pitch-phrase-status")) $("pitch-phrase-status").textContent=text;};
+  function releasePhrase() {
+    phraseRequest?.abort(); phraseRequest=null;
+    const audio=$("pitch-phrase-player");
+    if(phraseUrl) {
+      if(audio){audio.pause();audio.removeAttribute("src");audio.load();audio.hidden=true;}
+      URL.revokeObjectURL(phraseUrl);phraseUrl="";
+    }
+    phraseStatus("");
+  }
+  function phraseReady(m) {
+    const p=project(), bp=p?.blueprint, c=p?.render_manifests?.audio;
+    return m && m===measured && !fxDirty() && !p?.isSandbox && !bp?.game_loop_mode
+      && bp?.vocal_gender!=="instrumental" && bp?.sections?.some(s=>s.id===m.id&&!s.locked)
+      && ["127.0.0.1","localhost","[::1]","::1"].includes(window.location?.hostname)
+      && ["http:","https:"].includes(window.location?.protocol) && c?.engine_mode==="symbolic_whitebox"
+      && c.dry_digest && (p.active_variant||"A")===c.active_variant && ui.state.activeTab==="pianoroll"
+      && value("pitch-mode")==="pitch" && ui.state.activeSectionId===m.id
+      && p.project_id===m.p.project_id && p.revision===m.revision && m.gen===c.generation_id;
+  }
+  const selectedBlob=()=>phraseView?.blobs.find(b=>String(b.id)===value("pitch-phrase-blob"));
+  function resetPhraseTarget(){
+    releasePhrase();
+    const b=selectedBlob();
+    $("pitch-phrase-target").value=b?String(Math.max(24,Math.min(100,Math.round(b.pitch??b.center)))):"";
+  }
+  function syncPhrase() {
+    const panel=$("pitch-phrase");
+    if(!panel) return;
+    const next=phraseReady(measured)?measured:null;
+    if(phraseView===next) return;
+    releasePhrase(); phraseView=next;
+    $("pitch-phrase-file").value="";
+    const rows=(next?.blobs||[]).filter(b=>Number.isInteger(b.line)&&b.section===next.id)
+      .map(b=>[String(b.id),"第 "+(b.line+1)+" 句 · "+b.text+" ("+Math.round(b.center)+")"]);
+    panel.hidden=!rows.length;
+    const pick=$("pitch-phrase-blob");options(pick,rows);pick.value=rows[0]?.[0]??"";
+    resetPhraseTarget();
+  }
+  async function auditionPhrase(event,take) {
+    if(!event.isTrusted) return;
+    const panel=$("pitch-phrase"), m=phraseView, b=selectedBlob();
+    if(!panel?.open || !b || !phraseReady(m) || fxWrite || capture)
+      throw Error("请保存并渲染当前段落，选择带歌词的音块。");
+    const revision=m.revision, section=m.id;
+    let path, body, type;
+    if(take) {
+      body=$("pitch-phrase-file").files[0];
+      if(!body?.size || body.size>16*1024**2) throw Error("请选择 16 MiB 内的本段录音。");
+      path="/takes-preview?"+new URLSearchParams({revision,section,anchor:b.id,gate:value("live-gate"),
+        auto:Boolean($("live-align")?.checked),offset:value("live-shift")});
+      type="application/octet-stream";
+    } else {
+      const target=Number(value("pitch-phrase-target"));
+      if(!Number.isInteger(target)||target<24||target>100) throw Error("请输入 24 至 100 的整数音高。");
+      body=JSON.stringify({revision,section,blob:b.id,target,strength:Number(value("pitch-strength"))/100});
+      path="/vocal-tune-preview";type="application/json";
+    }
+    stopMonitors();
+    const request=new AbortController();phraseRequest=request;
+    const current=()=>request===phraseRequest && panel.open && phraseReady(m) && b===selectedBlob();
+    phraseStatus("正在本机生成单句干声…");
+    try {
+      const reply=await fetch(base(m.p)+path,{method:"POST",body,headers:{"Content-Type":type},
+        cache:"no-store",mode:"same-origin",credentials:"same-origin",redirect:"error",signal:request.signal});
+      if(!current()){await reply.body?.cancel();return;}
+      const frames=Number(reply.headers.get("x-end-frame"))-Number(reply.headers.get("x-start-frame"));
+      if(!reply.ok || reply.headers.get("x-revision")!==String(revision) || reply.headers.get("content-type")!=="audio/wav"
+         || !Number.isInteger(frames) || frames<1 || frames>12*96000
+         || Number(reply.headers.get("content-length"))!==44+frames*4) {
+        await reply.body?.cancel();throw Error("当前音块或录音无法试听，请核对版本、音高与时长。");
+      }
+      const clip=await reply.blob();
+      if(!current()) return;
+      if(clip.size!==44+frames*4) throw Error("单句音频不完整。");
+      const player=$("pitch-phrase-player");
+      phraseUrl=URL.createObjectURL(clip);player.src=phraseUrl;player.hidden=false;
+      phraseStatus((take?"补录":"修音")+" · 单句干声，未保存");
+      try { await player.play(); } catch { if(current()) phraseStatus("点击播放试听 · 未保存"); }
+    } catch(error) {
+      if(current() && error.name!=="AbortError") phraseStatus(error.message);
+    } finally {
+      if(phraseRequest===request){phraseRequest=null;if(!panel.open||!phraseReady(m)) releasePhrase();}
+    }
   }
   let fxView="", harmonyChoices=null, contextRead=null, fxWrite=null;
   const fxStatus=text=>{ if($("local-vocal-fx-status")) $("local-vocal-fx-status").textContent=text; };
@@ -444,11 +533,20 @@
       $("panel-pianoroll")?.classList?.toggle("tuning",value("pitch-mode")==="pitch");
       $("pitch-panel").hidden=value("pitch-mode")!=="pitch";sync();
     });
+    on("pitch-phrase-blob","change",resetPhraseTarget);
+    on("pitch-phrase-tune","click",e=>auditionPhrase(e,false));
+    on("pitch-phrase-take","click",e=>auditionPhrase(e,true));
+    on("pitch-phrase","toggle",()=>{if(!$("pitch-phrase").open)releasePhrase();});
+    for(const control of ["pitch-phrase-target","pitch-strength","live-gate","live-shift","live-align"])
+      on(control,"input",releasePhrase);
+    on("pitch-phrase-file","change",releasePhrase);
+    if($("pitch-phrase")) window.addEventListener?.("pagehide",releasePhrase);
     on("harmony-check","click",verifyHarmony);
     on("harmony-take","change",syncLocalFx);
     on("harmony-apply","click",e=>applyLocalFx(e,"harmony"));
     on("wide-pocket-apply","click",e=>applyLocalFx(e,"wide"));
     window.__museStore?.subscribe?.((_,reason)=>{
+      if(["section","tab","project","conflict"].includes(reason)) syncPhrase();
       if($("local-vocal-fx")&&["section","tab","project","conflict"].includes(reason)) syncLocalFx();
     });
     if($("local-vocal-fx")) window.addEventListener?.("pagehide",clearHarmony);

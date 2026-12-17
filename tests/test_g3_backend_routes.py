@@ -74,8 +74,10 @@ POST /api/jobs/{job_id}/cancel 200 cancel_job sync
 POST /api/projects/{project_id}/render 200 render_project sync
 POST /api/projects/{project_id}/export 200 export_project sync
 POST /api/projects/{pid}/takes 200 takes async
+POST /api/projects/{pid}/takes-preview 200 takes_preview async
 GET /api/projects/{pid}/vocal-pitch 200 pitch sync
 POST /api/projects/{pid}/vocal-tune 200 tune sync
+POST /api/projects/{pid}/vocal-tune-preview 200 vocal_tune_preview async
 POST /api/projects/{pid}/wide-vocal-pocket 200 wide_pocket sync
 GET /api/projects/{pid}/retained-harmony-context 200 retained_harmony_context sync
 POST /api/projects/{pid}/retained-harmony 200 retained_harmony async
@@ -96,8 +98,10 @@ GET / 200 root_index sync
 LOCAL_SETTINGS_ROUTES = {
     "GET /api/samples/user-region",
     "POST /api/projects/{pid}/takes",
+    "POST /api/projects/{pid}/takes-preview",
     "GET /api/projects/{pid}/vocal-pitch",
     "POST /api/projects/{pid}/vocal-tune",
+    "POST /api/projects/{pid}/vocal-tune-preview",
     "POST /api/projects/{pid}/wide-vocal-pocket",
     "GET /api/projects/{pid}/retained-harmony-context",
     "POST /api/projects/{pid}/retained-harmony",

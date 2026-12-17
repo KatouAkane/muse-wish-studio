@@ -80,6 +80,140 @@ class PhaseD(unittest.TestCase):
             cert=json.loads(Path(result["provenance_json"]).read_text(encoding="utf8"))
             self.assertIn("beat_grid_storyboard.json",cert["files_sha256"])
 
+    def test_phrase_preview_is_read_only_and_matches_committed_dry_window(self):
+        from studio_core.audio.offline_synth import encode_stereo_wav
+        from backend.project_store import RevisionConflictError
+
+        with TemporaryDirectory() as root, TestClient(create_app(projects_dir=Path(root)/"projects")) as api:
+            store = api.app.state.store
+            made = api.post("/api/wish", json=dict(wish_text="下雨", generate_variants=False,
+                                                   form_preset="sketch_45s", time_sig="4/4")).raise_for_status().json()
+            pid = made["project"]["project_id"]
+            path = "/api/projects/" + pid
+            sec = fixture().sections[0]
+            sec.lyrics_lines = ["雨风", "夜"]
+            sec.lyric_tokens = [LyricToken(t, beat_start=a, duration_beats=n, midi_pitch=69)
+                                for t, a, n in [("雨", .2, .7), ("风", 1., .6), ("夜", 2.2, .6)]]
+            api.patch(path+"/blueprint", json=dict(sections=[sec.to_dict()], bpm=120,
+                                                   language_mode="zh", vocal_gender="female")).raise_for_status()
+            api.post(path+"/render", json=dict(sample_rate=16000, engine_mode="symbolic_whitebox",
+                                               prefer_edge_tts=False)).raise_for_status()
+            project_root = store.projects_dir/pid
+
+            def disk():
+                return {f.relative_to(project_root).as_posix(): hashlib.sha256(f.read_bytes()).hexdigest()
+                        if f.is_file() else None for f in project_root.rglob("*")}
+
+            def preview_commit(route, preview_kw, commit_kw):
+                p = store.load_project(pid)
+                state = disk()
+                old = p.render_manifests["audio"]
+                x, _ = live.read_dry(project_root/old["generation_dir"], old, "vocal")
+                with (patch.object(store, "prepared_stage", side_effect=AssertionError("preview wrote stage")),
+                      patch("backend.phase_d.safe_write_bytes_atomic", side_effect=AssertionError("preview staged input")),
+                      patch.object(live, "wav", side_effect=AssertionError("preview created a retained take"))):
+                    res = api.post(path+route+"-preview", **preview_kw).raise_for_status()
+                    repeat = api.post(path+route+"-preview", **preview_kw).raise_for_status()
+                self.assertEqual(res.headers.get("cache-control"), "no-store")
+                self.assertEqual(res.headers["content-type"], "audio/wav")
+                self.assertEqual((res.headers["x-revision"], res.headers["x-start-frame"],
+                                  res.headers["x-end-frame"]), (str(p.revision), "1600", "12800"))
+                self.assertEqual(len(res.content), 44 + 4*(12800-1600))
+                self.assertEqual(repeat.content, res.content)
+                self.assertNotEqual(res.content, encode_stereo_wav(x[1600:12800], 16000))
+                self.assertEqual(state, disk())
+                unchanged = store.load_project(pid)
+                self.assertEqual(unchanged.revision, p.revision)
+                self.assertEqual(unchanged.qa_report, p.qa_report)
+                self.assertEqual(unchanged.render_manifests, p.render_manifests)
+                api.post(path+route, **commit_kw).raise_for_status()
+                new = store.load_project(pid)
+                self.assertEqual(new.revision, p.revision+1)
+                c = new.render_manifests["audio"]
+                self.assertNotEqual(c["generation_id"], old["generation_id"])
+                committed, _ = live.read_dry(project_root/c["generation_dir"], c, "vocal")
+                self.assertEqual(res.content, encode_stereo_wav(committed[1600:12800], 16000))
+
+            q = dict(revision=store.load_project(pid).revision, section="v", gate=-80)
+            wave = live.wav(tone(hz=415.3), 16000)
+            preview_commit("/takes", dict(params={**q, "anchor": 1}, content=wave), dict(params=q, content=wave))
+            q = dict(revision=store.load_project(pid).revision, section="v", blob=1, target=69, strength=1.0)
+            self.assertTrue(any(x["id"] == 1 for x in api.get(path+"/vocal-pitch").json()["blobs"]))
+            preview_commit("/vocal-tune", dict(json=q), dict(json=q))
+            state = disk()
+            url = path+"/vocal-tune-preview"
+            self.assertEqual(api.post(url, json=q).status_code, 409)
+            p = store.load_project(pid)
+            q["revision"] = p.revision
+            for invalid in ({"section": ""}, {"blob": 999}, {"blob": True}, {"target": 101}, {"apply": True}):
+                self.assertEqual(api.post(url, json={**q, **invalid}).status_code, 422)
+            self.assertEqual(api.post(url, json=q, headers={"Origin": "https://invalid.example"}).status_code, 403)
+            self.assertEqual(api.post(url, content=b" "*1025, headers={"Content-Type": "application/json"}).status_code, 413)
+            # A change between validation of the owner and delivery must suppress the reply.
+            raced = RevisionConflictError(pid, p.revision, p.revision+1)
+            with patch.object(store, "stable_audio_snapshot", side_effect=[store.stable_audio_snapshot(p), raced]):
+                self.assertEqual(api.post(url, json=q).status_code, 409)
+            params = dict(revision=p.revision, section="v", anchor=1)
+            url = path+"/takes-preview"
+            for invalid in ({"track": "bass"}, {"take": 1}, {"anchor": -1}):
+                self.assertEqual(api.post(url, params={**params, **invalid}, content=wave).status_code, 422)
+            self.assertEqual(api.post(url, params=params, content=b"RIFFbad").status_code, 400)
+            self.assertEqual(api.post(url, params=params, content=live.wav(np.zeros((31*8000, 2)), 8000)).status_code, 400)
+            self.assertEqual(api.post(url, params=params, content=b"!"*((16 << 20)+1)).status_code, 413)
+            self.assertEqual(state, disk())
+
+    def test_phrase_controls_require_click_and_release_stale_audio(self):
+        script = r"""
+const assert=require('node:assert/strict');
+let subscribe, pagehide, release, dirty=false, played=0, revoked=0;
+const calls=[], notices=[], els={};
+const make=(id,value='')=>els[id]={value,hidden:false,handlers:{},replaceChildren(){},
+  addEventListener(event,fn){this.handlers[event]=fn;}};
+for(const id of ['live-track','live-range','pitch-note','pitch-player','pitch-canvas','pitch-phrase',
+  'pitch-phrase-player','pitch-phrase-file','pitch-phrase-status','pitch-phrase-blob','pitch-phrase-target',
+  'pitch-phrase-tune','pitch-phrase-take','live-align'])make(id);
+make('pitch-mode','pitch');make('pitch-strength','65');make('live-gate','-60');make('live-shift','30');
+const player=els['pitch-phrase-player'], panel=els['pitch-phrase'];
+Object.assign(player,{pause(){},load(){},removeAttribute(k){delete this[k]},async play(){played++}});
+els['pitch-canvas'].getContext=()=>null;
+global.Option=function(label,value){this.value=value;};
+global.window={location:{hostname:'localhost',protocol:'http:'},__museStore:{subscribe:fn=>{subscribe=fn}},
+  addEventListener(event,fn){if(event==='pagehide')pagehide=fn}};
+URL.createObjectURL=()=> 'blob:local';URL.revokeObjectURL=url=>{assert.equal(url,'blob:local');revoked++};
+const answer=()=>({ok:true,headers:{get:k=>({'content-type':'audio/wav','content-length':'364',
+  'x-revision':'4','x-start-frame':'160','x-end-frame':'240'})[k]},body:{cancel(){}},blob:async()=>({size:364})});
+global.fetch=async(path,init)=>{calls.push({path,init});return calls.length===1?answer():new Promise(r=>release=r)};
+const p={project_id:'mw_t',revision:4,active_variant:'A',render_manifests:{audio:{generation_id:'gen_test',
+  active_variant:'A',engine_mode:'symbolic_whitebox',dry_digest:'synthetic'}},blueprint:{bpm:120,time_sig:'4/4',
+  tracks_mix:[{name:'vocal'}],sections:[{id:'v',bars:2,label:'主歌'}],vocal_gender:'female'}};
+const state={currentProject:p,activeSectionId:'v',activeTab:'pianoroll',artifactUrls:{master_wav:'/master.wav'}};
+require('./frontend/performance.js');
+window.MusePerformance.bind({byId:k=>els[k]||null,state,stopPlayback(){},showToast:m=>notices.push(m),
+  getPendingSaveState:()=>({dirty}),apiRequest:async path=>{assert.match(path,/vocal-pitch/);
+    return {revision:4,blobs:[{id:2,line:0,pitch:70,center:69,text:'雨',section:'v'}]}}});
+const click=(mode,isTrusted=true)=>els['pitch-phrase-'+mode].handlers.click({isTrusted});
+(async()=>{
+  window.MusePerformance.sync();await new Promise(r=>setImmediate(r));panel.open=true;
+  assert.equal(panel.hidden,false);assert.equal(els['pitch-phrase-blob'].value,'2');
+  const file={size:500};els['pitch-phrase-file'].files=[file];await els['pitch-phrase-file'].handlers.change({});
+  await click('take',false);await click('tune',false);assert.equal(calls.length,0);
+  await click('tune');assert.equal(calls.length,1);assert.equal(played,1);
+  assert.equal(calls[0].path,'/api/projects/mw_t/vocal-tune-preview');
+  assert.deepEqual(JSON.parse(calls[0].init.body),{revision:4,section:'v',blob:2,target:70,strength:.65});
+  assert.equal(calls[0].init.mode,'same-origin');assert.equal(calls[0].init.cache,'no-store');
+  assert.equal(calls[0].init.redirect,'error');assert.equal(player.src,'blob:local');
+  const late=click('take');assert.equal(revoked,1);assert.equal(calls.length,2);
+  const request=calls[1];assert.match(request.path,/takes-preview[?]/);assert.equal(request.init.body,file);
+  const query=new URLSearchParams(request.path.split('?')[1]);
+  assert.equal(query.get('anchor'),'2');assert.equal(query.get('offset'),'30');
+  state.activeSectionId='elsewhere';subscribe(null,'section');assert.equal(request.init.signal.aborted,true);
+  release(answer());await late;assert.equal(played,1);assert.equal(player.hidden,true);assert.equal(panel.hidden,true);
+  assert.equal(notices.length,0);state.activeSectionId='v';dirty=true;await click('tune');
+  assert.equal(calls.length,2);assert.equal(notices.length,1);pagehide();assert.equal(revoked,1);
+})().catch(error=>{console.error(error);process.exitCode=1;});
+"""
+        subprocess.run([shutil.which("node"), "-e", script], check=True, cwd=Path(__file__).resolve().parents[1])
+
     def test_natural_and_blob_formant_lock(self):
         x=tone()
         bp=fixture()

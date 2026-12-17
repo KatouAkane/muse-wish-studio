@@ -483,6 +483,21 @@
               <small id="local-vocal-fx-status" role="status" aria-live="polite"></small>
             </div></div>
             <div class="pitch-scroll"><canvas id="pitch-canvas"></canvas></div>
+            <details id="pitch-phrase" hidden style="overflow:auto;min-height:24px">
+              <summary>单句干声试听 · 不保存</summary>
+              <div class="d-row">
+                <label>定位音块 <select id="pitch-phrase-blob" class="daw-select"></select></label>
+                <label>目标 MIDI <input id="pitch-phrase-target" type="number" min="24" max="100" step="1"></label>
+                <button type="button" id="pitch-phrase-tune" class="btn-subtle">试听修音</button>
+              </div>
+              <div class="d-row">
+                <label>本段录音 <input type="file" id="pitch-phrase-file" accept=".wav,.flac" style="max-width:210px"></label>
+                <button type="button" id="pitch-phrase-take" class="btn-subtle">试听补录</button>
+              </div>
+              <small>以所选音块定位整句，最长 12 秒。补录按段首对齐，沿用录音面板参数；WAV / FLAC 限 30 秒、16 MiB。</small>
+              <div class="d-row"><span id="pitch-phrase-status" role="status"></span>
+                <audio id="pitch-phrase-player" controls hidden></audio></div>
+            </details>
             <audio id="pitch-player" controls></audio>
           </div>
           <div class="piano-roll-shell">
@@ -914,7 +929,7 @@
   </div>
   <script defer src="/web_synth.js?v=4.0e"></script>
   <script defer src="/mv_exporter.js?v=4.0d-g11-ffmpeg"></script>
-  <script defer src="/performance.js?v=4.0d-local-vocal"></script>
+  <script defer src="/performance.js?v=5.0-phrase"></script>
   <script defer src="/studio.js?v=4.0d-m1-input"></script>
   <dialog id="color-palette" class="detail-panel"></dialog>
   <dialog id="performance-editor" class="detail-panel"></dialog>

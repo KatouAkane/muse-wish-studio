@@ -30,6 +30,14 @@ class Tune(BaseModel):
     target:int|None=None
 
 
+class PhraseTune(Tune):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    revision: int = Field(ge=1)
+    section: str = Field(min_length=1, max_length=80)
+    blob: int = Field(ge=0)
+    target: int = Field(ge=24, le=100)
+
+
 class WidePocket(BaseModel):
     model_config = ConfigDict(extra="forbid")
     revision: int = Field(ge=1, strict=True)
@@ -126,10 +134,59 @@ def register(app,store,router,snapshot,render,view,sem,local,temp):
             except (ValueError,OSError,RuntimeError) as exc:
                 raise HTTPException(400,str(exc)) from exc
 
-    @api.post(path+"/takes")
-    async def takes(pid:str,request:Request,revision:int,track:str="vocal",section:str="",take:int=0,
-                    offset:int=0,auto:bool=False,gate:float=-60):
-        raw=None if take else await upload(request,live.MAX_AUDIO)
+    async def preview_body(request, limit):
+        # Unlike the import/commit path this must not create even a temporary file.
+        raw = bytearray()
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > limit:
+                raise HTTPException(413, "试听素材超过大小上限")
+            raw.extend(chunk)
+        return bytes(raw)
+
+    def audition(pid, revision, section, anchor, operation):
+        """Render just the selected lyric line as dry PCM, never a project generation."""
+        from studio_core.audio.offline_synth import encode_stereo_wav
+
+        with sem:
+            try:
+                p, c, root = source(pid, revision)
+                bp, sr = p.blueprint, c["sample_rate"]
+                if (c.get("engine_mode") != "symbolic_whitebox" or bp.game_loop_mode
+                        or bp.vocal_gender == "instrumental" or not 8000 <= sr <= 96000):
+                    raise HTTPException(409, "仅支持本地合成主唱乐句")
+                matches = [s for s in bp.sections if s.id == section]
+                if len(matches) != 1 or matches[0].locked:
+                    raise HTTPException(422, "请选择未锁定段落")
+                words = storyboard(bp)["words"]
+                if not 0 <= anchor < len(words):
+                    raise HTTPException(422, "乐句不存在")
+                word = words[anchor]
+                if word["section"] != section or type(word["line"]) is not int:
+                    raise HTTPException(422, "乐句与段落不匹配")
+                row = [w for w in words if w["section"] == section and w["line"] == word["line"]]
+                # The same pinned dry stem and DSP as the commit, including alignment,
+                # punch edges, F0 context and global word numbering. No bus or pending.set.
+                _, x, meta, _ = live.capture_symbolic_edit(store, p, c, "vocal")
+                a, b = live.window(bp, section, sr, len(x))
+                lo = max(a, round(min(w["start_ms"] for w in row)*sr/1000))
+                hi = min(b, round(max(w["end_ms"] for w in row)*sr/1000))
+                if not 0 < hi-lo <= 12*sr:
+                    raise HTTPException(422, "乐句范围无效或超过 12 秒")
+                y = operation(bp, x, sr, root, c, meta, None)["samples"]
+                raw = encode_stereo_wav(y[lo:hi], sr)
+                with store.stable_audio_snapshot(p) as (current, _):
+                    if current.render_manifests.get("audio") != c:
+                        raise HTTPException(409, "工程音频已变更，请重试")
+                    return Response(raw, media_type="audio/wav", headers={
+                        "Cache-Control": "no-store", "X-Revision": str(p.revision),
+                        "X-Start-Frame": str(lo), "X-End-Frame": str(hi),
+                        "X-Content-Type-Options": "nosniff"})
+            except RevisionConflictError as exc:
+                raise HTTPException(409, "工程版本已变更，请重试") from exc
+            except (ValueError, OSError, RuntimeError, KeyError, TypeError) as exc:
+                raise HTTPException(400, "无法试听当前主唱乐句") from exc
+
+    def take_operation(track, section, take, offset, auto, gate, raw, *, keep_clip=True):
         key=track+":"+section
         def operation(bp,x,sr,root,c,meta,captured_take):
             a,b=live.window(bp,section,sr,len(x))
@@ -149,13 +206,43 @@ def register(app,store,router,snapshot,render,view,sem,local,temp):
                 y=captured_take if captured_take is not None else live.read_dry(root,c,track,key,take)[0]
                 actual=0
             else:
+                if not keep_clip:
+                    from io import BytesIO
+                    import soundfile as sf
+                    from studio_core.audio.engine_router import _parse_wav_container_header
+                    if raw[:4] != b"fLaC":
+                        _parse_wav_container_header(raw, "preview")
+                    hdr = sf.info(BytesIO(raw))
+                    if not 8000 <= hdr.samplerate <= 192000 or not 0 < hdr.frames <= 30*hdr.samplerate:
+                        raise ValueError("试听录音格式或时长越界")
                 y,actual=live.align(live.decode(raw,sr),x[a:b],sr,offset,auto,gate)
             if len(y)!=b-a:
                 raise ValueError("录音时长与段落不符")
             return dict(samples=live.punch(x,y,a,sr) if section else y,key=key,edges=edges,
-                        clip=None if take else live.wav(y,sr),offset=actual)
+                        clip=None if take or not keep_clip else live.wav(y,sr),offset=actual)
+        return key, operation
+
+    @api.post(path+"/takes")
+    async def takes(pid:str,request:Request,revision:int,track:str="vocal",section:str="",take:int=0,
+                    offset:int=0,auto:bool=False,gate:float=-60):
+        raw=None if take else await upload(request,live.MAX_AUDIO)
+        key,operation=take_operation(track,section,take,offset,auto,gate,raw)
         return await run_in_threadpool(edit,pid,revision,track,operation,owned=True,
                                        prior_take=(key,take) if take else None)
+
+    @api.post(path+"/takes-preview")
+    async def takes_preview(pid: str, request: Request, revision: int, section: str, anchor: int,
+                            track: str = "vocal", take: int = 0, offset: int = 0,
+                            auto: bool = False, gate: float = -60):
+        query = request.query_params
+        if (not 0 < len(section) <= 80 or track != "vocal" or take != 0 or revision < 1 or anchor < 0
+                or set(query) - {"section", "revision", "anchor", "track", "take", "offset", "auto", "gate"}
+                or any(len(query.getlist(key)) != 1 for key in query)):
+            raise HTTPException(422, "仅支持指定段落的新主唱录音")
+        async with slots:
+            raw = await preview_body(request, 16 << 20)
+            _, op = take_operation(track, section, 0, offset, auto, gate, raw, keep_clip=False)
+            return await run_in_threadpool(audition, pid, revision, section, anchor, op)
 
     @api.get(path+"/vocal-pitch")
     def pitch(pid:str,section:str=""):
@@ -167,11 +254,24 @@ def register(app,store,router,snapshot,render,view,sem,local,temp):
             except (OSError,ValueError) as exc:
                 raise HTTPException(400,str(exc)) from exc
 
+    def tune_operation(q):
+        return lambda bp, x, sr, *_: dict(samples=pitch_tuner.tune(
+            x, sr, bp, q.strength, q.section, q.blob, q.target))
+
     @api.post(path+"/vocal-tune")
     def tune(pid:str,q:Tune):
-        return edit(pid,q.revision,"vocal",lambda bp,x,sr,*_:
-                    dict(samples=pitch_tuner.tune(x,sr,bp,q.strength,q.section,q.blob,q.target)),
-                    owned=True)
+        return edit(pid, q.revision, "vocal", tune_operation(q), owned=True)
+
+    @api.post(path+"/vocal-tune-preview")
+    async def vocal_tune_preview(pid: str, request: Request):
+        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+            raise HTTPException(415, "需要 JSON 修音参数")
+        async with slots:
+            try:
+                q = PhraseTune.model_validate_json(await preview_body(request, 1024))
+            except ValidationError:
+                raise HTTPException(422, "请指定当前版本、段落、音块与目标音高") from None
+            return await run_in_threadpool(audition, pid, q.revision, q.section, q.blob, tune_operation(q))
 
     @api.post(path+"/wide-vocal-pocket")
     def wide_pocket(pid: str, q: WidePocket):
