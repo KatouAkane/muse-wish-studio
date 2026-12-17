@@ -975,6 +975,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_bridge = sub.add_parser("project-bridge", parents=[sub_common], help="Serve a project operation for MCP")
     configure_project_bridge_parser(p_bridge)
 
+    from studio_core.anime_audio_cli import configure_anime_audio
+    configure_anime_audio(sub, sub_common)
+
     return parser
 
 
