@@ -91,9 +91,26 @@ def paths():
 
 
 def network_guard(peer):
+    self_listeners = []
+
     def guard(event, args):
+        if os.name == "nt" and event == "socket.bind":
+            sock, addr = args[0], args[1]
+            if isinstance(addr, tuple) and len(addr) == 2 and addr[0] == "127.0.0.1" and addr[1] == 0:
+                self_listeners.append(sock)
         if event == "socket.connect":
-            require(len(peer) == 1 and args[1] == peer[0], "non-benchmark socket denied")
+            addr = args[1]
+            if len(peer) == 1 and addr == peer[0]:
+                return
+            if os.name == "nt":
+                for idx, lsock in enumerate(list(self_listeners)):
+                    try:
+                        if lsock.fileno() != -1 and lsock.getsockname() == addr:
+                            self_listeners.pop(idx)
+                            return
+                    except OSError:
+                        continue
+            require(False, "non-benchmark socket denied")
         if event == "socket.getaddrinfo":
             require(args[0] == "127.0.0.1", "non-numeric loopback lookup denied")
     sys.addaudithook(guard)

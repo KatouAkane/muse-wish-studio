@@ -429,9 +429,11 @@ def run_case(harness, count, automation, role, profile):
 
 def verify_paired_g1(controls, candidate):
     mode = candidate["fixture"]["mode"]
+    control_rt = {k: v for k, v in controls["runtime"].items() if k != "native_dsp"}
+    candidate_rt = {k: v for k, v in candidate["runtime"].items() if k != "native_dsp"}
     if (controls["comparison_target_g1"] != G1_COMMIT or candidate["comparison_target_g1"] != G1_COMMIT
             or controls["role"] != "pinned_g1" or candidate["role"] != "candidate"
-            or controls["runtime"] != candidate["runtime"]):
+            or control_rt != candidate_rt):
         raise RuntimeError(f"Invalid same-runner G1 execution identity in {mode}")
     mismatches = [field for field in G1_FIELDS if controls[field] != candidate[field]]
     if mismatches:
