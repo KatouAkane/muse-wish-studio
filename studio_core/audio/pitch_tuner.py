@@ -33,7 +33,7 @@ def analyze(x, sr, bp, section="", blob=None):
     return results
 
 
-def _preserve_source_through_steps(original, correction, sr):
+def _preserve_source_through_steps(original, correction, sr, *, fastest_hz=None):
     """Crossfade only newly introduced, isolated waveform steps back to the source.
 
     Smooth periodic changes and transients already present in the recording are
@@ -59,6 +59,11 @@ def _preserve_source_through_steps(original, correction, sr):
     keep = np.ones(len(original), dtype=bool)
     keep[positions] = keep[positions+1] = False
     fade = max(1, round(.0012*sr))
+    if fastest_hz is not None and fastest_hz > 0:
+        # Do not recycle so much original signal that consecutive glottal
+        # periods lose most of their retuned residual. Preserve both dry
+        # samples at the step, then restore within a small cycle fraction.
+        fade = min(fade, max(2, round(.075*sr/fastest_hz)))
     distance = distance_transform_edt(keep)
     restore = distance < fade
     result = correction.copy()
@@ -94,5 +99,5 @@ def tune(x,sr,bp,strength,section="",blob=None,target=None):
         dry=x[a:b].mean(axis=1)
         corrected=formant_lock(dry,hz,sr)
         residual=blend*(corrected-dry)[:,None]
-        out[a:b]+=_preserve_source_through_steps(x[a:b], residual, sr)
+        out[a:b]+=_preserve_source_through_steps(x[a:b], residual, sr, fastest_hz=float(hz.max()))
     return out

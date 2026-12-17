@@ -51,6 +51,26 @@ class EditV50ObservationTests(unittest.TestCase):
         crowded[1::2,0] = -.8
         self.assertEqual(judge.jump_evidence(crowded,np)["branch"],"absolute")
 
+    def test_independent_pitch_identifies_period_not_dominant_second_partial(self):
+        import numpy as np
+        sr = 22000
+        t = np.arange(sr, dtype=float)/sr
+        # The strongest bin is a second harmonic. A second case removes the
+        # fundamental but retains coprime harmonics, so waveform period stays 220.
+        for base in (.33, 0):
+            signal = (base*np.sin(2*np.pi*220*t) + .64*np.sin(2*np.pi*440*t)
+                      + .42*np.sin(2*np.pi*660*t))
+            stereo = np.column_stack((signal,signal))
+            witness = judge.independent_pitch_windows(stereo, sr//4, 3*sr//4, sr,np)
+            self.assertAlmostEqual(witness["harmonic_hz"],220,delta=2)
+            self.assertAlmostEqual(witness["period_hz"],220,delta=2)
+            self.assertTrue(all(abs(w["peaks"][0]["hz"]-440)<2 for w in witness["windows"]))
+        trusted = dict(harmonic_hz=293.66,period_hz=293.66)
+        target = dict(harmonic_hz=440,period_hz=440)
+        wrong_octave = dict(harmonic_hz=440,period_hz=220)
+        self.assertTrue(judge.assess_independent_pitch(trusted,target,69,7)["qualified"])
+        self.assertFalse(judge.assess_independent_pitch(trusted,wrong_octave,69,7)["qualified"])
+
     def test_failed_gate_is_observed_not_reclassified_and_no_unbounded_fields(self):
         g5 = "G5_acoustic_clarity"
         raw = {"gates": {g5: dict(passed=False, pitch_error_cents=18.1, clarity_db=-25.3,

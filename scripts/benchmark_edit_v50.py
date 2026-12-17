@@ -286,6 +286,113 @@ def g5_local_witness(report, old_dry, new_dry, old_wet, new_wet, blob, rate, np)
                 master_after=motion_window(master,frame,channel,np))
 
 
+def independent_pitch_windows(samples, begin, end, sr, np):
+    """Read physical dry audio without knowing the score pitch, F0 estimate or desired edit."""
+    from scipy.signal import find_peaks
+
+    width = round(.046*sr)
+    require(0 <= begin < end <= len(samples) and end-begin >= 2*width, "not enough dry note for pitch witness")
+    output = []
+    for part in (.25,.375,.5,.625,.75):
+        center = begin + round(part*(end-begin))
+        start = center-width//2
+        y = samples[start:start+width].astype(float).mean(axis=1)
+        y -= y.mean()
+        size = 1 << (16*width-1).bit_length()
+        amplitude = np.abs(np.fft.rfft(y*np.hanning(width), n=size))
+        spacing = sr/size
+        lower, upper = math.ceil(68/spacing), min(len(amplitude)-1, math.floor(4000/spacing))
+        scale = float(amplitude[lower:upper+1].max(initial=0.))
+        strongest = []
+        if scale > 1e-8:
+            peaks = find_peaks(amplitude, height=.05*scale)[0]
+            peaks = [i for i in peaks if lower <= i <= upper]
+            for i in sorted(peaks, key=lambda i: amplitude[i], reverse=True)[:14]:
+                left, center_mag, right = map(float, amplitude[i-1:i+2])
+                denom = left-2*center_mag+right
+                sub = .5*(left-right)/denom if denom < -1e-12 else 0.
+                freq = (i+max(-.5,min(.5,sub)))*spacing
+                strongest.append((freq, center_mag/scale))
+        fundamental = coverage = None
+        if strongest:
+            lines = np.array([row[0] for row in strongest])
+            powers = np.square([row[1] for row in strongest])
+            total = np.sum(powers)
+            tolerance = np.maximum(6., .013*lines)
+            fits = []
+            for line in lines:
+                for partial in range(1, 13):
+                    proposal = line/partial
+                    if not 68 <= proposal <= 1100:
+                        continue
+                    harmonics = np.rint(lines/proposal)
+                    mask = (harmonics>=1) & (harmonics<=20) & (np.abs(lines-harmonics*proposal)<=tolerance)
+                    if not np.any(mask):
+                        continue
+                    if len(lines)>1 and len(set(harmonics[mask]))<2:
+                        continue
+                    n, selected, power = harmonics[mask], lines[mask], powers[mask]
+                    fitted = float(np.sum(n*selected*power)/np.sum(n*n*power))
+                    if not 68 <= fitted <= 1100:
+                        continue
+                    explained = float(np.sum(power)/total)
+                    fits.append((explained, fitted))
+            if fits:
+                best = max(value for value, _ in fits)
+                # Subharmonics can explain the same partials. Prefer the largest
+                # spacing only among similarly supported fits; never use the target.
+                coverage, fundamental = max((value,freq) for value,freq in fits if value==best)
+                if coverage < .70:
+                    fundamental = None
+
+        t0, f0, confidence = None, None, None
+        lag_min, lag_max = math.ceil(sr/1100), min(width//3, math.floor(sr/68))
+        if np.max(np.abs(y), initial=0.) > .0003 and lag_max > lag_min:
+            ref = y[:width-lag_max]
+            error = np.empty(lag_max+1)
+            error[0] = 0
+            for lag in range(1, lag_max+1):
+                delta = ref-y[lag:lag+len(ref)]
+                error[lag] = np.dot(delta, delta)
+            cumulative = np.cumsum(error)
+            normalized = error*np.arange(lag_max+1)/np.maximum(cumulative,1e-18)
+            minima = [i for i in find_peaks(-normalized)[0] if lag_min<=i<lag_max and normalized[i]<=.22]
+            if minima:
+                j = minima[0]
+                left, center_err, right = map(float, normalized[j-1:j+2])
+                denom = left-2*center_err+right
+                offset = .5*(left-right)/denom if denom > 1e-12 else 0.
+                t0 = j+max(-.5,min(.5,offset))
+                f0, confidence = sr/t0, center_err
+        output.append(dict(center_frame=center,
+                           peaks=[dict(hz=round(f,2), relative_db=round(20*math.log10(g),2))
+                                  for f,g in strongest[:6]],
+                           harmonic_hz=None if fundamental is None else round(fundamental,2),
+                           harmonic_power_covered=None if coverage is None else round(coverage,4),
+                           first_period_frames=None if t0 is None else round(t0,3),
+                           period_hz=None if f0 is None else round(f0,2),
+                           period_error=None if confidence is None else round(confidence,4)))
+    def median(key):
+        found = [row[key] for row in output if row[key] is not None]
+        return round(float(np.median(found)),2) if len(found)>=3 else None
+    return dict(harmonic_hz=median("harmonic_hz"), period_hz=median("period_hz"), windows=output)
+
+
+def assess_independent_pitch(before, after, target, semitones):
+    # Comparison is deliberately separate from waveform estimation.
+    desired = 440 * 2**((target-69)/12)
+    signals = ("harmonic_hz", "period_hz")
+    target_errors, observed = {}, {}
+    for key in signals:
+        old,new = before[key],after[key]
+        target_errors[key] = round(1200*math.log2(new/desired),1) if new is not None else None
+        observed[key] = round(12*math.log2(new/old),3) if old is not None and new is not None else None
+    qualified = all(target_errors[k] is not None and abs(target_errors[k])<=100
+                    and observed[k] is not None and abs(observed[k]-semitones)<=1 for k in signals)
+    return dict(target_hz=round(desired,2), cents_from_target=target_errors,
+                actual_semitones=observed, qualified=qualified)
+
+
 def large_shift_witness(w, store, request, live, storyboard, encode, np, semitones):
     """One cold synthetic-song probe; each sign uses its own disposable app and storage."""
     created, _, _ = request("POST", "/api/wish", canonical(w.WISH_FIXTURE))
@@ -325,7 +432,12 @@ def large_shift_witness(w, store, request, live, storyboard, encode, np, semiton
     refined = next((b["center"] for b in detected["blobs"] if b["id"]==anchor["id"]), None)
     require(detected["revision"]==rev+1, "large shift F0 measurement stale")
     qa = reply["qa_report"]
+    a,b = [round(RATE*anchor[k]/1000) for k in ("start_ms","end_ms")]
+    physical_before = independent_pitch_windows(dry,a,b,RATE,np)
+    physical_after = independent_pitch_windows(new_dry,a,b,RATE,np)
+    independent = assess_independent_pitch(physical_before,physical_after,target,semitones)
     return dict(semitones=semitones, before=anchor["center"], target=target, after=refined,
+                physical_before=physical_before, physical_after=physical_after, independent_f0=independent,
                 preview_matches=True, preview_sha256=sha(clip), gates=gate_values(qa,w.GATES),
                 g5=g5_values(qa), first_jump=g5_local_witness(qa,dry,new_dry,old_wet,
                    g5_pinned_wet(w,store,reply["project"],np),anchor,RATE,np))
