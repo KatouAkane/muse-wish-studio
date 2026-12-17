@@ -89,3 +89,5 @@ jobs:
       - run: python3 -m pip install --upgrade pip fastapi uvicorn python-multipart numpy scipy soundfile pypinyin httpx
       - name: Observe synthetic phrase and commit latency
         run: python3 -I -B scripts/benchmark_edit_v50.py
+      - name: Locate G5 retune discontinuity on separate synthetic replay
+        run: python3 -I -B scripts/benchmark_edit_v50.py --diagnose-g5

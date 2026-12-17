@@ -1,6 +1,6 @@
 """One audited VAE, explicit local download, per-source verified byte publication."""
 
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 import hashlib
 import hmac
@@ -75,6 +75,30 @@ def _length_hash(stream, size, stop):
         digest.update(data)
         taken += len(data)
     return digest
+
+
+@contextmanager
+def _private_stage(models, source, *, create=False):
+    parts = (".musewish-parts", transport.MODEL_ID, source.key)
+    if os.name == "nt":
+        with models.directory(parts, create=create) as stage:
+            yield stage
+        return
+    # Keep each directory handle while descending. Existing unsafe directories
+    # are refused rather than chmodded; only newly created entries get 0700.
+    with ExitStack() as pins:
+        current = models
+        for name in parts:
+            if create:
+                try:
+                    os.mkdir(name, mode=0o700, dir_fd=current.fd)
+                except FileExistsError:
+                    pass
+            current = pins.enter_context(current.directory((name,)))
+            info = os.fstat(current.fd)
+            if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+                _fail("unsafe_stage_permissions")
+        yield current
 
 
 @contextmanager
@@ -249,12 +273,7 @@ class ModelDownload:
                             raise transport.TransferCancelled("cancelled")
                         self._set(source=source.key, bytes=0, resumed=False, reason=last)
                         try:
-                            with models.directory((".musewish-parts", transport.MODEL_ID, source.key),
-                                                  create=True) as stage:
-                                if os.name != "nt":
-                                    info = os.fstat(stage.fd)
-                                    if info.st_uid != os.geteuid() or info.st_mode & 0o077:
-                                        _fail("local_storage_error")
+                            with _private_stage(models, source, create=True) as stage:
                                 self._download(directory, stage, source, deadline, stop)
                             self._clear_parts(models)
                             self._set(state="verified", bytes=self.artifact.size, reason=None)
@@ -282,17 +301,13 @@ class ModelDownload:
         """After a verified result, drop only our fixed staging leaves for both sources."""
         for source in self.sources:
             try:
-                with models.directory((".musewish-parts", transport.MODEL_ID, source.key)) as stage:
-                    if os.name != "nt":
-                        info = os.fstat(stage.fd)
-                        if info.st_uid != os.geteuid() or info.st_mode & 0o077:
-                            continue
+                with _private_stage(models, source) as stage:
                     for entry in (_PART, _STATE):
                         try:
                             stage.remove(entry)
                         except (OSError, ValueError):
                             pass
-            except (OSError, ValueError):
+            except (OSError, ValueError, transport.TransferError):
                 pass
 
     def _download(self, directory, stage, source, deadline, stop):

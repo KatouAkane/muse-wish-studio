@@ -2,8 +2,10 @@
 
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import stat
 import subprocess
 import unittest
 from unittest.mock import Mock, patch
@@ -145,6 +147,34 @@ class ModelDownloadTests(unittest.TestCase):
         owned = self.root / ".phase2_models" / ".musewish-parts"
         self.assertEqual(list(owned.glob("**/payload.part")), [])
         self.assertEqual(list(owned.glob("**/state.json")), [])
+        if os.name != "nt":
+            for stage in (owned, owned / net.MODEL_ID, *(owned / net.MODEL_ID / src.key for src in net.SOURCES)):
+                self.assertEqual(stat.S_IMODE(stage.stat().st_mode), 0o700)
+                self.assertEqual(stage.stat().st_uid, os.geteuid())
+
+    def test_existing_unsafe_stage_is_refused_without_mutation_or_network(self):
+        loose = self.root / ".phase2_models" / ".musewish-parts"
+        loose.mkdir()
+        sentinel = loose / "do-not-touch"
+        sentinel.write_bytes(b"synthetic existing content")
+        never = Scripted([])
+        if os.name == "nt":
+            # The POSIX mode check is inapplicable. The Windows path still uses
+            # the directory handle to reject a non-directory staging leaf.
+            (loose / net.MODEL_ID).write_bytes(b"not a staging directory")
+            expected = "local_storage_error"
+        else:
+            loose.chmod(0o755)
+            expected = "unsafe_stage_permissions"
+        result = self.run_job(service.ModelDownload(self.root, artifact=ARTIFACT, wire=never))
+        self.assertEqual(result["state"], "failed")
+        self.assertEqual(result["reason"], expected)
+        self.assertEqual(sentinel.read_bytes(), b"synthetic existing content")
+        if os.name != "nt":
+            self.assertEqual(stat.S_IMODE(loose.stat().st_mode), 0o755)
+            self.assertFalse((loose / net.MODEL_ID).exists())
+        self.assertFalse(never.calls)
+        self.assertFalse(self.final.exists())
 
     def test_verified_local_offset_is_resumed_only_by_same_source(self):
         fake = Scripted([

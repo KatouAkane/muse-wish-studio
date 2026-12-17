@@ -24,6 +24,7 @@
     ace_step_not_initialized: "请先初始化本机 ACE-Step 目录；没有启动下载。",
     external_data_root_required: "请将 MUSEWISH_DATA_ROOT 指向源码仓库之外的创作数据目录。",
     local_storage_error: "请检查数据目录权限与磁盘空间。",
+    unsafe_stage_permissions: "现有模型暂存目录不属于当前用户或可被其他用户访问，没有修改目录。",
     model_storage_busy: "另一个流程正在使用模型目录。",
     total_timeout: "已到本次下载时限。",
   });

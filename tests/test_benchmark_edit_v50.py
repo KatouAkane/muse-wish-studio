@@ -32,6 +32,25 @@ class EditV50ObservationTests(unittest.TestCase):
         with self.assertRaises(judge.EvidenceError):
             judge.phrase_window(words, "x", {"id": 1}, 36000, 44100)
 
+    def test_g5_first_jump_preserves_gate_chunk_and_channel_selection(self):
+        import numpy as np
+        values = np.zeros((131160, 2), dtype=np.float64)
+        right_step = 131072 + 7
+        values[right_step:,1] = .75
+        point = judge.jump_evidence(values, np)
+        self.assertEqual((point["frame"],point["channel"],point["chunk_offset"],point["branch"]),
+                         (right_step-1,1,6,"local_ratio"))
+        self.assertGreater(point["ratio"],8)
+        self.assertLess(point["local_count"],33)
+        local = judge.motion_window(values,point["frame"],point["channel"],np)
+        self.assertEqual(local["jump_at_frame"],.75)
+        self.assertEqual(local["peak"],.75)
+        crowded = np.zeros((300,2),dtype=np.float64)
+        crowded[::2,0] = .8
+        self.assertIsNone(judge.jump_evidence(crowded,np))
+        crowded[1::2,0] = -.8
+        self.assertEqual(judge.jump_evidence(crowded,np)["branch"],"absolute")
+
     def test_failed_gate_is_observed_not_reclassified_and_no_unbounded_fields(self):
         g5 = "G5_acoustic_clarity"
         raw = {"gates": {g5: dict(passed=False, pitch_error_cents=18.1, clarity_db=-25.3,

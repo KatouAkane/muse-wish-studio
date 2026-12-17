@@ -208,9 +208,134 @@ def evidence_source(root):
     return app, witness, store, uvicorn, peer, live, np, storyboard, encode_stereo_wav
 
 
-def work(mode, root):
+def jump_evidence(stereo, np):
+    """Independently report the first chunk that would trip the unchanged G5 jump clause."""
+    for base in range(0, len(stereo)-1, 131072):
+        block = stereo[base:base+131073]
+        delta = np.abs(block[1:] - block[:-1])
+        peak = float(delta.max(initial=0))
+        if peak <= .5:
+            continue
+        pos, channel = map(int, np.unravel_index(delta.argmax(), delta.shape))
+        around = delta[max(0,pos-16):pos+17, channel]
+        mean = float(around.mean())
+        if peak > 1.25 or peak > 8*mean:
+            return dict(frame=base+pos, channel=channel, peak=peak, mean=mean,
+                        ratio=peak/mean if mean else None,
+                        chunk_offset=pos, local_count=len(around),
+                        branch="absolute" if peak>1.25 else "local_ratio")
+    return None
+
+
+def motion_window(x, frame, ch, np, radius=32):
+    a, b = max(0,frame-radius), min(len(x),frame+radius+2)
+    local = x[a:b,ch].astype(float)
+    require(len(local)>1, "diagnostic frame outside track")
+    derivative = np.abs(np.diff(local))
+    at = frame-a
+    rms = float(np.sqrt(np.mean(local*local)))
+    return dict(jump_at_frame=float(derivative[at]), max_local_jump=float(derivative.max()),
+                rms=rms, dc=float(local.mean()), peak=float(np.abs(local).max()))
+
+
+def g5_pinned_wet(w, store, project, np):
+    """Read the exact committed synthetic stereo PCM16, not a fresh renderer output."""
+    pid = project["project_id"]
+    c = project["render_manifests"]["audio"]
+    generation = c["generation_id"]
+    require(w.GENERATION.fullmatch(generation), "invalid frozen evidence generation")
+    with store.project_session(pid, stable=True) as directory:
+        durable = w.read_project(directory)
+        require(durable.revision==project["revision"] and durable.render_manifests["audio"]==c,
+                "diagnostic generation changed")
+        with directory.directory(("audio",generation)) as audio:
+            _, master_raw = w.pinned_bytes(audio,"master.wav",32<<20)
+            _, vocal_raw = w.pinned_bytes(audio, "stems/vocal.wav",32<<20)
+    rate = c["sample_rate"]
+    require(all(w.canonical_pcm16_info(raw[:44])==(rate, len(raw)-44) for raw in (master_raw,vocal_raw))
+            and len(vocal_raw)==len(master_raw), "diagnostic WAV is not canonical")
+    def decoded(raw):
+        return np.frombuffer(raw, dtype="<i2", offset=44).reshape(-1,2).astype(float)/32768.
+    return decoded(master_raw), decoded(vocal_raw)
+
+
+def g5_local_witness(report, old_dry, new_dry, old_wet, new_wet, blob, rate, np):
+    """Only the synthetic edit: never print paths, lyrics, media or raw samples."""
+    master, wet_vocal = new_wet
+    point = jump_evidence(master, np)
+    gate = report["gates"]["G5_acoustic_clarity"]
+    require(("拼接爆音" in gate["summary"]) == (point is not None), "diagnostic replay differs from G5")
+    if point is None:
+        return None
+    a,b = [round(rate*blob[k]/1000) for k in ("start_ms","end_ms")]
+    frame,channel = point["frame"],point["channel"]
+    if frame+1<a: scope = "before"
+    elif frame>=b: scope = "after"
+    elif frame < a+round(.055*rate): scope = "onset"
+    elif frame+1 >= b-round(.04*rate): scope = "release"
+    else: scope = "interior"
+    if frame+1==a or frame+1==b:
+        scope = "exact_edge"
+    return dict(**point, slot_start=a, slot_end=b, region=scope,
+                nearest_edge_frames=min(abs(frame-a),abs(frame-b)),
+                dry_before=motion_window(old_dry,frame,channel,np),
+                dry_after=motion_window(new_dry,frame,channel,np),
+                vocal_wet_before=motion_window(old_wet[1],frame,channel,np),
+                vocal_wet_after=motion_window(wet_vocal,frame,channel,np),
+                master_before=motion_window(old_wet[0],frame,channel,np),
+                master_after=motion_window(master,frame,channel,np))
+
+
+def large_shift_witness(w, store, request, live, storyboard, encode, np, semitones):
+    """One cold synthetic-song probe; each sign uses its own disposable app and storage."""
+    created, _, _ = request("POST", "/api/wish", canonical(w.WISH_FIXTURE))
+    path = "/api/projects/" + created["project"]["project_id"]
+    rendered, _, _ = request("POST", path+"/render", canonical(dict(
+        engine_mode="symbolic_whitebox", sample_rate=RATE, run_qa=True, prefer_edge_tts=False)))
+    project = rendered["project"]
+    rev = project["revision"]
+    bp = w.WishBlueprint.from_dict(project["blueprint"])
+    names = {t.name for t in bp.tracks_mix}
+    require((len(names), bp.duration_seconds(), bp.time_sig, RATE)==w.FIXTURE,
+            "large shift synthetic fixture changed")
+    base, dry = w.read_evidence(store, project, rendered["qa_report"], names)
+    old_wet = g5_pinned_wet(w,store,project,np)
+    analysis, _, _ = request("GET", path+"/vocal-pitch")
+    unlocked = {s.id for s in bp.sections if not s.locked}
+    anchor = next((b for b in analysis["blobs"] if b["section"] in unlocked
+                   and type(b.get("line")) is int and 24<=round(b["center"])+semitones<=100), None)
+    require(anchor is not None and analysis["revision"]==rev, "no stable large shift anchor")
+    section = anchor["section"]
+    start, end = live.window(bp, section, RATE, len(dry))
+    lo, hi = phrase_window(storyboard(bp)["words"], section, anchor, start, end)
+    target = round(anchor["center"])+semitones
+    body = canonical(dict(revision=rev, section=section, blob=anchor["id"], target=target, strength=1.0))
+    clip, hdr, _ = request("POST", path+"/vocal-tune-preview", body, binary=True)
+    require(hdr.get("X-Revision")==str(rev) and hdr.get("X-Start-Frame")==str(lo)
+            and hdr.get("X-End-Frame")==str(hi), "large shift preview scope changed")
+    fresh = store.load_project(project["project_id"])
+    require(fresh.revision==rev and fresh.render_manifests["audio"]==project["render_manifests"]["audio"],
+            "large shift preview committed work")
+    reply, _, _ = request("POST", path+"/vocal-tune", body)
+    committed, new_dry = w.read_evidence(store, reply["project"], reply["qa_report"], names, previous=base)
+    require(reply["project"]["revision"]==rev+1 and clip==encode(new_dry[lo:hi], RATE)
+            and all(committed["dry_manifest_hashes"][k]==base["dry_manifest_hashes"][k]
+                    for k in names-{"vocal"}), "large shift publication or preview identity disagrees")
+    detected, _, _ = request("GET", path+"/vocal-pitch")
+    refined = next((b["center"] for b in detected["blobs"] if b["id"]==anchor["id"]), None)
+    require(detected["revision"]==rev+1, "large shift F0 measurement stale")
+    qa = reply["qa_report"]
+    return dict(semitones=semitones, before=anchor["center"], target=target, after=refined,
+                preview_matches=True, preview_sha256=sha(clip), gates=gate_values(qa,w.GATES),
+                g5=g5_values(qa), first_jump=g5_local_witness(qa,dry,new_dry,old_wet,
+                   g5_pinned_wet(w,store,reply["project"],np),anchor,RATE,np))
+
+
+def work(mode, root, diagnostic=False, large_shift=None):
     app, w, store, uvicorn, peer, live, np, storyboard, encode = evidence_source(root)
     with loopback(app, uvicorn, peer) as request:
+        if large_shift is not None:
+            return large_shift_witness(w,store,request,live,storyboard,encode,np,large_shift)
         created, _, _ = request("POST", "/api/wish", canonical(w.WISH_FIXTURE))
         first = created["project"]
         bp = w.WishBlueprint.from_dict(first["blueprint"])
@@ -261,6 +386,8 @@ def work(mode, root):
         # Both start from the same immutable opening revision and use ordinal 24.
         require(last is not None, "missing canonical audition evidence")
         previous = cold
+        diagnose = diagnostic and mode=="vocal-tune"
+        old_wet = g5_pinned_wet(w,store,project,np) if diagnose else None
         for ordinal in range(RUNS+1):
             n = ordinal or RUNS
             revision = project["revision"]
@@ -280,13 +407,17 @@ def work(mode, root):
                        wet_pcm16=physical["wet_pcm16_sha256"], dry_pcm=physical["dry_vocal_float32_sha256"],
                        five_gates=physical["five_gates_sha256"], five_gates_passed=physical["five_gates_passed"],
                        gates=gate_values(qa, w.GATES), g5=g5_values(qa))
+            if diagnose:
+                new_wet = g5_pinned_wet(w,store,updated,np)
+                row["first_jump"] = g5_local_witness(qa,voice,samples,old_wet,new_wet,blob,RATE,np)
+                old_wet = new_wet
             if ordinal:
                 commits.append(elapsed)
                 rows.append(row)
             else:
                 require(encode(samples[lo:hi], RATE)==last, "last audition differs from real primer commit")
                 warmup = row
-            project, previous = updated, physical
+            project, previous, voice = updated, physical, samples
         return dict(phrase=summarize(previews, True), transaction=summarize(commits, False),
                     last_preview_matches_primer=True, last_preview_sha256=sha(last), phrase_frames=hi-lo,
                     g5_cold=g5_values(rendered["qa_report"]), transaction_warmup=warmup,
@@ -294,27 +425,49 @@ def work(mode, root):
 
 
 def main():
-    if len(sys.argv)==3 and sys.argv[1]=="--synthetic-worker" and sys.argv[2] in SURFACES:
+    if sys.argv[1:2]==["--synthetic-worker"] and len(sys.argv) in (3,4) and sys.argv[2] in SURFACES:
+        option = sys.argv[3] if len(sys.argv)==4 else ""
+        large = {"--large-up": 7, "--large-down": -7}
+        require(not option or sys.argv[2]=="vocal-tune" and option in ("--diagnose-g5", *large),
+                "unknown synthetic worker argument")
         out, sys.stdout = sys.stdout, sys.stderr
         try:
-            result = work(sys.argv[2], Path.cwd().resolve())
+            result = work(sys.argv[2], Path.cwd().resolve(), option=="--diagnose-g5", large.get(option))
             print(canonical(result).decode(), file=out, flush=True)
         except EvidenceError as exc:
             print(str(exc), file=sys.stderr)
             return 1
         return 0
-    require(len(sys.argv)==1, "unknown edit-observation argument")
+    require(sys.argv[1:] in ([],["--diagnose-g5"]), "unknown edit-observation argument")
+    diagnostic = bool(sys.argv[1:])
     results = {}
     with TemporaryDirectory(prefix="muse-edit-v50-") as directory:
-        for mode in SURFACES:
-            root = (Path(directory)/mode).resolve()
+        def run(mode, label, *extra):
+            root = (Path(directory)/label).resolve()
             root.mkdir()
             process = subprocess.run([sys.executable, "-I", "-B", str(Path(__file__).resolve()),
-                                      "--synthetic-worker", mode], env=fresh_environment(root), cwd=root,
+                                      "--synthetic-worker", mode, *extra], env=fresh_environment(root), cwd=root,
                                      stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=360, check=True)
-            results[mode] = json.loads(process.stdout)
+            return json.loads(process.stdout)
+        if diagnostic:
+            results["vocal-tune"] = run("vocal-tune", "g5-repeated", "--diagnose-g5")
+            results["large"] = [run("vocal-tune", "g5-plus7", "--large-up"),
+                                run("vocal-tune", "g5-minus7", "--large-down")]
+        else:
+            for mode in SURFACES:
+                results[mode] = run(mode, mode)
     supplied = os.environ.get("GITHUB_SHA", "")
     require(not supplied or re.fullmatch(r"[a-f0-9]{40}", supplied), "invalid public checkout SHA")
+    if diagnostic:
+        mode = "vocal-tune"
+        result = results[mode]
+        for row in [result["transaction_warmup"], *result["completed_edits"]]:
+            print("MUSEWISH_G5_DIAGNOSTIC_ROW " + canonical(dict(
+                commit=supplied or None, ordinal=row["ordinal"], payload_ordinal=row["payload_ordinal"],
+                gates=row["gates"], g5=row["g5"], first_jump=row.get("first_jump"))).decode())
+        print("MUSEWISH_G5_LARGE_SHIFT " + canonical(dict(commit=supplied or None,
+              probes=results["large"], diagnostic_not_timed=True)).decode())
+        return 0
     for mode, result in results.items():
         warmup = result.pop("transaction_warmup")
         print("MUSEWISH_EDIT_V50_ROW " + canonical(dict(mode=mode, warmup=True, **warmup)).decode())
