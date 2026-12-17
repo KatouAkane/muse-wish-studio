@@ -94,7 +94,7 @@ def register_catalog_routes(
             "status": "ok",
             "service": "musewish-studio-backend",
             "version": CORE_VERSION,
-            "license": "MIT",
+            "license": "PolyForm-Noncommercial-1.0.0",
             "projects_dir": str(store.projects_dir),
             "packs_count": len(pack_reg.list_packs()),
             "frontend_mounted": frontend_dir.is_dir() and (frontend_dir / "index.html").is_file(),

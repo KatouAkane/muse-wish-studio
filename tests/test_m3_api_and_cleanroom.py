@@ -106,7 +106,7 @@ class TestM3FastAPIRoutes(unittest.TestCase):
         self.assertEqual(r_health.status_code, 200)
         hdata = r_health.json()
         self.assertEqual(hdata["status"], "ok")
-        self.assertEqual(hdata["license"], "MIT")
+        self.assertEqual(hdata["license"], "PolyForm-Noncommercial-1.0.0")
         self.assertEqual(hdata["packs_count"], 12)
 
         r_packs = self.client.get("/api/packs")
@@ -629,7 +629,7 @@ class TestFullRepoCommercialCleanRoom(unittest.TestCase):
     def test_mit_license_packs_and_no_custom_agents(self) -> None:
         lic = WORKSPACE_ROOT / "LICENSE"
         self.assertTrue(lic.is_file())
-        self.assertIn("MIT License", lic.read_text(encoding="utf-8"))
+        self.assertIn("PolyForm Noncommercial License 1.0.0", lic.read_text(encoding="utf-8"))
 
         # AGENTS.md Rule 1.1: no custom resident `.agents/agents/`
         self.assertFalse((WORKSPACE_ROOT / ".agents" / "agents").exists())

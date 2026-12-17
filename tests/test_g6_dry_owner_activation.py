@@ -2,7 +2,7 @@
 
 from contextlib import contextmanager
 import hashlib
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPException
 import io
 import json
 import os
@@ -48,10 +48,11 @@ def sha(raw):
 def loopback(app):
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind(("127.0.0.1", 0))
-        server = uvicorn.Server(uvicorn.Config(app, log_level="critical", access_log=False))
+        server = uvicorn.Server(uvicorn.Config(app, log_level="critical", access_log=False, timeout_keep_alive=120))
         thread = Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
         thread.start()
-        connection = HTTPConnection(*sock.getsockname(), timeout=120)
+        host, port = sock.getsockname()
+        connection = HTTPConnection(host, port, timeout=120)
         try:
             deadline = monotonic() + 10
             while not server.started:
@@ -60,11 +61,20 @@ def loopback(app):
                 thread.join(.01)
 
             def request(method, path, payload=None, *, wav=None, headers=None):
+                nonlocal connection
                 mime = "audio/wav" if wav is not None else "application/json"
                 raw = wav if wav is not None else json.dumps(payload).encode() if payload is not None else None
-                connection.request(method, path, raw, {"Content-Type": mime, **(headers or {})})
-                reply = connection.getresponse()
-                return reply.status, reply.read()
+                hdrs = {"Content-Type": mime, **(headers or {})}
+                for attempt in range(2):
+                    try:
+                        connection.request(method, path, raw, hdrs)
+                        reply = connection.getresponse()
+                        return reply.status, reply.read()
+                    except (ConnectionError, HTTPException):
+                        connection.close()
+                        if attempt == 1:
+                            raise
+                        connection = HTTPConnection(host, port, timeout=120)
 
             yield request
         finally:

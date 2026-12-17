@@ -44,4 +44,4 @@ finally:
 if __name__=="__main__":
     target = ROOT/"notebooks/musewish_colab_gpu_worker.ipynb"
     target.parent.mkdir(exist_ok=True)
-    target.write_text(json.dumps(notebook(),ensure_ascii=False,indent=1)+"\n",encoding="utf8")
+    target.write_text(json.dumps(notebook(),ensure_ascii=False,indent=1)+"\n",encoding="utf8",newline="\n")

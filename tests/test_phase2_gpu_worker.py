@@ -139,8 +139,17 @@ class TestPhase2GPUWorkerServer(unittest.TestCase):
             )
             self.assertEqual(r_bad_ext.status_code, 400)
 
-            # Outside workspace/temp .wav rejected (403)
-            fake_outside_wav = WORKSPACE_ROOT / "outside_probe.wav"
+            # Outside workspace/temp .wav rejected (403), even if repo checkout resides under %TEMP%
+            temp_root = Path(tempfile.gettempdir()).resolve()
+            outside_base = (
+                Path.home()
+                if WORKSPACE_ROOT.resolve().is_relative_to(temp_root)
+                and not Path.home().resolve().is_relative_to(temp_root)
+                else Path(ws.anchor)
+                if WORKSPACE_ROOT.resolve().is_relative_to(temp_root)
+                else WORKSPACE_ROOT
+            )
+            fake_outside_wav = outside_base / "outside_probe.wav"
             r_out = client.post(
                 "/v1/openvoice/convert",
                 json={"duration_seconds": 2.0, "guide_wav_path": str(fake_outside_wav)},
