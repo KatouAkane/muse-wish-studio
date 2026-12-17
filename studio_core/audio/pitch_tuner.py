@@ -33,6 +33,40 @@ def analyze(x, sr, bp, section="", blob=None):
     return results
 
 
+def _preserve_source_through_steps(original, correction, sr):
+    """Crossfade only newly introduced, isolated waveform steps back to the source.
+
+    Smooth periodic changes and transients already present in the recording are
+    untouched. This modifies the retuning residual, not the underlying vocal or
+    the bus gain. Two adjacent samples at the detected step keep the dry source.
+    """
+    if len(original) < 3:
+        return correction
+    if not np.isfinite(correction).all():
+        raise ValueError("修音生成无效采样")
+    source_diff = np.diff(original, axis=0)
+    original_step = np.max(np.abs(source_diff), axis=1)
+    corrected_step = np.max(np.abs(source_diff + np.diff(correction, axis=0)), axis=1)
+    introduced = (corrected_step >= .18) & (corrected_step > 2.5*original_step + .06)
+    if not np.any(introduced):
+        return correction
+    from scipy.ndimage import distance_transform_edt, median_filter
+    width = 2*max(2, round(.0004*sr)) + 1
+    background = median_filter(corrected_step, size=width, mode="nearest")
+    positions = np.flatnonzero(introduced & (corrected_step > 4*background + .04))
+    if not len(positions):
+        return correction
+    keep = np.ones(len(original), dtype=bool)
+    keep[positions] = keep[positions+1] = False
+    fade = max(1, round(.0012*sr))
+    distance = distance_transform_edt(keep)
+    restore = distance < fade
+    result = correction.copy()
+    weight = np.sin(distance[restore] * (np.pi/(2*fade)))**2
+    result[restore] *= weight[:,None]
+    return result
+
+
 def tune(x,sr,bp,strength,section="",blob=None,target=None):
     if not 0<=strength<=1 or (blob is not None and (target is None or not 24<=target<=100)):
         raise ValueError("修音参数越界")
@@ -59,5 +93,6 @@ def tune(x,sr,bp,strength,section="",blob=None,target=None):
         blend=np.minimum(1,ramp*3)[:,None]
         dry=x[a:b].mean(axis=1)
         corrected=formant_lock(dry,hz,sr)
-        out[a:b]+=blend*(corrected-dry)[:,None]
+        residual=blend*(corrected-dry)[:,None]
+        out[a:b]+=_preserve_source_through_steps(x[a:b], residual, sr)
     return out

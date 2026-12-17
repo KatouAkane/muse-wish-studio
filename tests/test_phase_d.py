@@ -228,6 +228,51 @@ const click=(mode,isTrusted=true)=>els['pitch-phrase-'+mode].handlers.click({isT
             pitch_tuner.tune(x,16000,bp,1,blob=0,target=70)
             lock.assert_called_once()
 
+    def test_retune_declick_only_removes_new_isolated_residual(self):
+        sr, notch = 16000, 1720
+        original = tone(sr)[:4096].copy()
+        original[730] += [0.62, 0.58]  # An intentional transient in both recorded channels.
+        saved = original.copy()
+        base = (0.012*np.sin(np.arange(len(original))*0.048))[:,None]
+        guard = pitch_tuner._preserve_source_through_steps
+        self.assertIs(guard(original, base, sr), base)
+        damaged = base.copy()
+        damaged[notch:notch+2,0] = [.8, -.84]
+        fixed = guard(original, damaged, sr)
+        np.testing.assert_array_equal(original, saved)
+        np.testing.assert_array_equal(fixed[notch:notch+2], np.zeros((2, 1)))
+        fade = round(.0012*sr)
+        np.testing.assert_array_equal(fixed[:notch-fade-2], base[:notch-fade-2])
+        np.testing.assert_array_equal(fixed[notch+fade+3:], base[notch+fade+3:])
+        made, reference = original + fixed, original + base
+        np.testing.assert_array_equal(made[728:733], reference[728:733])
+        self.assertLess(np.abs(np.diff(made[notch-3:notch+5], axis=0)).max(), .09)
+        self.assertGreater(np.abs(np.diff(reference[728:733], axis=0)).max(), .5)
+
+    def test_scored_retune_keeps_pitch_and_note_edges_through_local_recovery(self):
+        voiced = tone()
+        bp = fixture()
+        first, last = 1600, 13600
+        for target in (67, 69):
+            ordinary = pitch_tuner.tune(voiced, 16000, bp, 1, blob=0, target=target)
+            self.assertAlmostEqual(pitch_tuner.analyze(ordinary, 16000, bp)[0]["center"], target, delta=.24)
+            np.testing.assert_array_equal(ordinary[:first], voiced[:first])
+            np.testing.assert_array_equal(ordinary[last:], voiced[last:])
+        clean_up = ordinary
+        synth = pitch_tuner.formant_lock
+        def with_pop(samples, targets, sr):
+            result = synth(samples, targets, sr)
+            center = len(result)//2
+            result[center:center+2] = [-.88, .90]
+            return result
+        with patch.object(pitch_tuner, "formant_lock", side_effect=with_pop):
+            repaired = pitch_tuner.tune(voiced, 16000, bp, 1, blob=0, target=69)
+        center = (first+last)//2
+        np.testing.assert_array_equal(repaired[center:center+2], voiced[center:center+2])
+        np.testing.assert_array_equal(repaired[:center-48], clean_up[:center-48])
+        np.testing.assert_array_equal(repaired[center+48:], clean_up[center+48:])
+        self.assertAlmostEqual(pitch_tuner.analyze(repaired, 16000, bp)[0]["center"], 69, delta=.24)
+
     def test_openvoice_only_real_pcm(self):
         router=AudioEngineRouter()
         voice="voice_"+"a"*32
