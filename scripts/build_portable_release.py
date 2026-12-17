@@ -72,8 +72,10 @@ def git(*args):
     return subprocess.check_output(['git', *args], cwd=ROOT)
 
 
-def app_payload():
-    for item in git('ls-tree', '-rz', 'HEAD').split(b'\x00'):
+def app_payload(source_commit):
+    if not re.fullmatch(r'[a-f0-9]{40}', source_commit):
+        raise ValueError('Expected an exact source commit')
+    for item in git('ls-tree', '-rz', source_commit).split(b'\x00'):
         if not item:
             continue
         meta, path = item.decode('utf8').split('\t', 1)
@@ -153,14 +155,14 @@ def main():
     parser.add_argument('--vendor', type=Path, required=True, help='Explicit offline CPython 3.12 Windows x64 dependencies')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    commit = git('rev-parse', '--verify', 'HEAD^{commit}').decode().strip()
 
     def entries():
         yield from runtime_payload(args.runtime_zip)
-        yield from app_payload()
+        yield from app_payload(commit)
         yield from vendor_payload(args.vendor)
         yield 'Start.cmd', LAUNCH
 
-    commit = git('rev-parse', '--verify', 'HEAD^{commit}').decode().strip()
     write_bundle(entries(), args.output, source_commit=commit, runtime_sha256=RUNTIME_SHA256)
     print(f'Built Windows portable candidate from {commit}')
 

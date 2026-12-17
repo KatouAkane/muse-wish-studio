@@ -143,6 +143,13 @@ def _load_part(stage, part, identity, artifact, stop):
     return Partial(size, record["etag"], record["resource"], record["digest"]), current
 
 
+def _forget_checkpoint(stage):
+    try:
+        stage.remove(_STATE)
+    except FileNotFoundError:
+        pass
+
+
 def _checkpoint(stage, part, identity, artifact, count, etag, resource, digest):
     if not count or etag is None:
         return
@@ -189,10 +196,7 @@ def _publish(directory, stage, part, identity, artifact, stop, guard):
             os.link(_PART, artifact.final, src_dir_fd=stage.fd, dst_dir_fd=directory.fd, follow_symlinks=False)
             os.fsync(directory.fd)
             stage.remove(_PART, expected=identity)
-    try:
-        stage.remove(_STATE)
-    except FileNotFoundError:
-        pass
+    _forget_checkpoint(stage)
 
 
 class ModelDownload:
@@ -342,6 +346,7 @@ class ModelDownload:
                     else:
                         if status != 200 or "content-range" in headers or headers.get("content-length") != str(artifact.size):
                             _fail("response_rejected")
+                        _forget_checkpoint(stage)
                         file.seek(0)
                         file.truncate(0)
                         candidate = headers.get("etag", "")
@@ -368,7 +373,12 @@ class ModelDownload:
                                 _checkpoint(stage, file, identity, artifact, count, etag, resource, digest)
                                 saved = count
                     except transport.TransferError:
-                        _checkpoint(stage, file, identity, artifact, count, etag, resource, digest)
+                        if etag is None:
+                            # Without a strong validator these bytes cannot be reused.
+                            file.truncate(0)
+                            file.flush()
+                        else:
+                            _checkpoint(stage, file, identity, artifact, count, etag, resource, digest)
                         raise
                     _checkpoint(stage, file, identity, artifact, count, etag, resource, digest)
                     _publish(directory, stage, file, identity, artifact, stop, self._publishing)

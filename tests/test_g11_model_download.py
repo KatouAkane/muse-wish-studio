@@ -206,6 +206,26 @@ class ModelDownloadTests(unittest.TestCase):
         self.assertEqual(fake.calls[2:], [("modelscope", 9, TAG, RESOURCE), ("modelscope", 0, None, None)])
         self.assertEqual(self.final.read_bytes(), PAYLOAD)
 
+    def test_wrong_206_then_validatorless_disconnect_leaves_no_publish_or_stale_checkpoint(self):
+        fake = Scripted([
+            [headers(), ("data", PAYLOAD[:9]), net.TransferError("stalled")],
+            [net.TransferError("unreachable")],
+            [headers(206, 10)],
+            [headers(etag='W/"weak"'), ("data", PAYLOAD[:12]), net.TransferError("stalled")],
+            [net.TransferError("unreachable")],
+        ])
+        manager = service.ModelDownload(self.root, artifact=ARTIFACT, wire=fake)
+        self.assertEqual(self.run_job(manager)["state"], "failed")
+        stage = self.root / ".phase2_models" / ".musewish-parts" / net.MODEL_ID / "modelscope"
+        self.assertTrue((stage / "state.json").is_file())
+        self.assertEqual(self.run_job(manager)["state"], "failed")
+        self.assertEqual(fake.calls[2:], [("modelscope", 9, TAG, RESOURCE), ("modelscope", 0, None, None),
+                                          ("huggingface", 0, None, None)])
+        self.assertFalse(fake.streams[2].allowed)
+        self.assertFalse(self.final.exists())
+        self.assertFalse((stage / "state.json").exists())
+        self.assertEqual((stage / "payload.part").stat().st_size, 0)
+
     def test_bad_digest_never_publishes_and_existing_file_is_not_replaced(self):
         bad = PAYLOAD[:-1] + b"x"
         fake = Scripted([[headers(), ("data", bad), ("eof", None)]])
