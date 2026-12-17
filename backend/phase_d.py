@@ -2,7 +2,6 @@
 import asyncio
 import base64
 import re
-import shutil
 import uuid
 from typing import Literal
 
@@ -13,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from studio_core import character
 from studio_core.audio import live_recorder as live, pitch_tuner
+from studio_core.export import ffmpeg_local
 from studio_core.export.album_mastering import build_album
 from studio_core.export.storyboard_grid import storyboard
 from studio_core.models import compute_blueprint_hash
@@ -358,14 +358,22 @@ def register(app,store,router,snapshot,render,view,sem,local,temp):
     @api.get(path+"/mv")
     def preview(pid:str):
         p,c,root=source(pid,dry=False)
-        return dict(grid=storyboard(p.blueprint),ffmpeg=bool(shutil.which("ffmpeg")),
+        try:
+            ready = ffmpeg_local.select() is not None
+        except (OSError, ValueError):
+            ready = False
+        return dict(grid=storyboard(p.blueprint),ffmpeg=ready,
                     cover=(root.parent.parent/"cover_art.png").is_file())
 
     @api.post(path+"/jobs/mv",status_code=202)
     def video(pid:str,q:Video):
         from studio_core.export.mv_renderer import encode
         p,c,root=source(pid,q.revision,False)
-        if not shutil.which("ffmpeg"):
+        try:
+            selection = ffmpeg_local.select()
+        except (OSError, ValueError):
+            raise HTTPException(409,"所选 FFmpeg 不可用，请重新自检或恢复 PATH") from None
+        if selection is None:
             raise HTTPException(409,"本机 PATH 未检测到 FFmpeg")
         def run():
             filename="mv_"+uuid.uuid4().hex+".mp4"
@@ -380,7 +388,7 @@ def register(app,store,router,snapshot,render,view,sem,local,temp):
                         if q.template=="art":
                             raise ValueError("请先上传插画")
                 def writer(f):
-                    encode(folder,raw,storyboard(p.blueprint),q.template,q.uhd,q.readings,cover,f)
+                    encode(folder,raw,storyboard(p.blueprint),q.template,q.uhd,q.readings,cover,f,selection=selection)
                 safe_write_via_callback_atomic(store.projects_dir,pid+"/"+filename,writer)
             return dict(url=f"/api/projects/{pid}/files/{filename}")
         return app.state.jobs.submit(pid,run)

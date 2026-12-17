@@ -108,7 +108,84 @@
     });
     ctx.restore();
   }
+  function bindFfmpegWizard(ui) {
+    const $=ui.byId,panel=$("mw-ffmpeg"),field=$("mw-ffmpeg-path"),result=$("mw-ffmpeg-result");
+    const inspect=$("mw-ffmpeg-inspect"),test=$("mw-ffmpeg-test"),reset=$("mw-ffmpeg-reset");
+    if(!panel||!field||!result||!inspect||!test||!reset) return;
+    const endpoint="/api/engines/providers";
+    let review=null,busy=false,version=0;
+    const supported=["h264_nvenc","libx264"];
+    const labels={passed:"通过",timeout:"超时",unavailable:"不可用"};
+    const refreshButtons=()=>{
+      inspect.disabled=busy||!field.value.trim();
+      test.disabled=busy||review?.path!==field.value.trim();
+      reset.disabled=busy;
+    };
+    async function refreshStatus() {
+      const stamp=++version;
+      try {
+        const data=await ui.apiRequest(endpoint);
+        if(stamp!==version||panel.open!==true) return;
+        const cfg=data?.ffmpeg;
+        const valid=supported.filter(codec=>cfg?.codecs?.includes(codec));
+        result.textContent=cfg?.source==="local" ? "已保存自定义 FFmpeg"+(valid.length?" · 已通过："+valid.join("、"):"") :
+          "未配置自定义 FFmpeg，导出使用本机 PATH。";
+      } catch {
+        if(stamp===version&&panel.open) result.textContent="无法读取本机 FFmpeg 配置。";
+      }
+    }
+    async function action(kind) {
+      if(busy) return;
+      const path=field.value.trim(),body={action:kind};
+      if(kind!=="reset") {
+        if(!path) return;
+        body.path=path;
+      }
+      if(kind==="test_save") {
+        if(review?.path!==path) return;
+        body.sha256=review.sha256;
+      }
+      const stamp=++version;
+      busy=true;
+      review=null;
+      refreshButtons();
+      result.textContent=kind==="test_save"?"正在分别试编码 h264_nvenc 和 libx264…":"正在处理本机设置…";
+      try {
+        const data=await ui.apiRequest(endpoint,{method:"POST",body:{ffmpeg_wizard:body}});
+        if(stamp!==version) return;
+        if(kind==="inspect"&&typeof data?.sha256==="string"&&/^[a-f0-9]{64}$/.test(data.sha256)) {
+          review={path,sha256:data.sha256};
+          result.textContent="文件 SHA-256："+data.sha256+"。请仅在信任该文件时继续。";
+        } else if(kind==="test_save") {
+          result.textContent=supported.map(codec=>codec+"："+(labels[data?.codecs?.[codec]]||"不可用")).join("；")+
+            (data?.saved?"。已保存本机设置。":"。未保存，原配置不变。");
+        } else if(kind==="reset"&&data?.saved) {
+          field.value="";
+          result.textContent="已恢复使用本机 PATH。";
+        } else {
+          result.textContent="无法验证本机 FFmpeg 文件。";
+        }
+      } catch {
+        if(stamp===version) result.textContent="操作失败。请检查本机 FFmpeg 路径、文件是否已更新和配置目录权限。";
+      } finally {
+        busy=false;
+        refreshButtons();
+      }
+    }
+    panel.addEventListener("toggle",()=>{if(panel.open&&!busy&&!review) refreshStatus();});
+    field.addEventListener("input",()=>{
+      version++;
+      review=null;
+      result.textContent="";
+      refreshButtons();
+    });
+    inspect.addEventListener("click",()=>action("inspect"));
+    test.addEventListener("click",()=>action("test_save"));
+    reset.addEventListener("click",()=>action("reset"));
+    refreshButtons();
+  }
   function bind(ui) {
+    bindFfmpegWizard(ui);
     const $=ui.byId,canvas=$("mv-canvas"),audio=$("mv-audio");
     if(!canvas?.getContext||!audio?.addEventListener) return;
     let model,context,cancel,raf,session=0;

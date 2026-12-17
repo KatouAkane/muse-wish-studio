@@ -135,6 +135,25 @@ def register_catalog_routes(
     async def save_providers(request: Request):
         try:
             data = await request.json()
+        except (ValueError, TypeError):
+            raise HTTPException(400, detail="无效的配置") from None
+        if isinstance(data, dict) and "ffmpeg_wizard" in data:
+            # Launching a system process requires a same-origin local browser POST.
+            if (request.headers.get("origin") != str(request.base_url).rstrip("/")
+                    or request.headers.get("sec-fetch-site") != "same-origin"
+                    or request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json"):
+                raise HTTPException(403, detail="仅允许本机页面运行 FFmpeg 自检")
+            if set(data) != {"ffmpeg_wizard"}:
+                raise HTTPException(400, detail="请单独提交 FFmpeg 配置")
+            from studio_core.export import ffmpeg_local
+
+            try:
+                return await asyncio.to_thread(ffmpeg_local.wizard, data["ffmpeg_wizard"])
+            except TimeoutError:
+                raise HTTPException(409, detail="正在运行 FFmpeg 自检，请稍后再试") from None
+            except (OSError, ValueError):
+                raise HTTPException(400, detail="请检查 FFmpeg 本机路径、文件是否已更新和配置目录权限") from None
+        try:
             result = await asyncio.to_thread(providers.save_config,data)
             if data.get("tier")==1:
                 policy = await asyncio.to_thread(audio_router.set_gpu_idle_policy,180)

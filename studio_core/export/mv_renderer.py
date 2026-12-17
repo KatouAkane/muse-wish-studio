@@ -2,7 +2,6 @@
 import io
 import math
 import re
-import shutil
 import subprocess
 import soundfile as sf
 
@@ -10,6 +9,7 @@ from ..audio.offline_synth import encode_stereo_wav
 from ..safe_fs import safe_write_bytes_atomic
 from ..job_progress import report, on_cancel, begin_publication
 from .album_mastering import calibrate
+from . import ffmpeg_local
 
 
 def text(value):
@@ -104,26 +104,36 @@ def command(exe,codec,template,uhd,cover,duration):
                  "-c:a","alac","-movflags","frag_keyframe+empty_moov","-f","mp4","pipe:1"]
 
 
-def encode(folder,raw,grid,template,uhd,readings,cover,output):
-    exe=shutil.which("ffmpeg")
-    if not exe:
+def encode(folder,raw,grid,template,uhd,readings,cover,output,*,selection=None):
+    chosen = selection if selection is not None else ffmpeg_local.select()
+    if chosen is None:
         raise ValueError("未检测到 FFmpeg")
+    with ffmpeg_local.launch(chosen) as spawn:
+        return _encode(folder,raw,grid,template,uhd,readings,cover,output,chosen,spawn)
+
+
+def _encode(folder,raw,grid,template,uhd,readings,cover,output,chosen,spawn):
+    exe = str(chosen.path)
     x,sr=sf.read(io.BytesIO(raw),always_2d=True)
     duration=len(x)/sr
     safe_write_bytes_atomic(folder,"master.wav",encode_stereo_wav(calibrate(x,sr,-14),sr))
     safe_write_bytes_atomic(folder,"lyrics.ass",captions(grid,template,readings).encode("utf-8-sig"))
     if cover:
         safe_write_bytes_atomic(folder,"cover.png",cover)
-    probe=subprocess.run([exe,"-hide_banner","-encoders"],capture_output=True,timeout=10)
-    codecs=["libx264"]
-    if b"h264_nvenc" in probe.stdout:
+    codecs = ["libx264"]
+    nvenc = "h264_nvenc" in chosen.codecs
+    if chosen.sha256 is None:
+        probe = subprocess.run([exe,"-hide_banner","-encoders"], cwd=folder, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10, **spawn)
+        nvenc = b"h264_nvenc" in probe.stdout
+    if nvenc:
         codecs.insert(0,"h264_nvenc")
     for codec in codecs:
         report(.05,"编码 "+codec)
         output.seek(0)
         output.truncate()
         args=command(exe,codec,template,uhd,bool(cover),duration)
-        with subprocess.Popen(args,cwd=folder,stdout=output,stderr=subprocess.PIPE) as proc:
+        with subprocess.Popen(args,cwd=folder,stdin=subprocess.DEVNULL,stdout=output,stderr=subprocess.PIPE,**spawn) as proc:
             try:
                 with on_cancel(proc.kill):
                     for line in proc.stderr:

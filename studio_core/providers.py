@@ -164,22 +164,40 @@ def save_config(changes):
                 if value!=data.get(key) and not changes.get(secret):
                     data[secret]=""
             data[key]=value
-        path = _path()
-        path.parent.mkdir(mode=0o700,exist_ok=True)
-        if os.name=="nt":
-            sid = subprocess.check_output(["whoami.exe","/user","/fo","csv","/nh"])
-            user = re.search(rb"S-1-[0-9-]+",sid).group().decode()
-            subprocess.run(["icacls.exe",str(path.parent),"/inheritance:r","/grant:r",f"*{user}:(OI)(CI)F"],
-                           check=True,capture_output=True)
-        else:
-            path.parent.chmod(0o700)
-        with tempfile.NamedTemporaryFile(dir=path.parent,mode="w",encoding="utf8",delete=False) as f:
-            json.dump(data,f)
-        try:
-            os.replace(f.name,path)
-        finally:
-            Path(f.name).unlink(missing_ok=True)
+        _write_config(data)
     return provider_status()
+
+
+def _write_config(data):
+    path = _path()
+    path.parent.mkdir(mode=0o700,exist_ok=True)
+    if os.name=="nt":
+        sid = subprocess.check_output(["whoami.exe","/user","/fo","csv","/nh"])
+        user = re.search(rb"S-1-[0-9-]+",sid).group().decode()
+        subprocess.run(["icacls.exe",str(path.parent),"/inheritance:r","/grant:r",f"*{user}:(OI)(CI)F"],
+                       check=True,capture_output=True)
+    else:
+        path.parent.chmod(0o700)
+    with tempfile.NamedTemporaryFile(dir=path.parent,mode="w",encoding="utf8",delete=False) as f:
+        json.dump(data,f)
+    try:
+        os.replace(f.name,path)
+    finally:
+        Path(f.name).unlink(missing_ok=True)
+
+
+def local_ffmpeg_config():
+    return _file_config().get("ffmpeg")
+
+
+def save_local_ffmpeg(record):
+    with _lock:
+        data = _file_config()
+        if record is None:
+            data.pop("ffmpeg", None)
+        else:
+            data["ffmpeg"] = record
+        _write_config(data)
 
 
 def provider_status():
@@ -187,7 +205,12 @@ def provider_status():
     def status(url,key):
         ok = bool(d.get(url) and d.get(key))
         return {"configured":ok,"mask":"sk-****" if ok else ""}
-    return {"gpu":status("gpu_url","gpu_token"),"llm":status("llm_url","llm_key"),"tier":d.get("tier",-1)}
+    record = d.get("ffmpeg")
+    codecs = record.get("codecs", []) if isinstance(record, dict) else []
+    return {"gpu":status("gpu_url","gpu_token"),"llm":status("llm_url","llm_key"),"tier":d.get("tier",-1),
+            "ffmpeg": {"source": "local" if record is not None else "path",
+                       "codecs": [codec for codec in ("h264_nvenc", "libx264")
+                                  if isinstance(codecs, list) and codec in codecs]}}
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):

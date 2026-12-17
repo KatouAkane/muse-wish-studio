@@ -782,6 +782,20 @@
           <small>将乐器 ID 同名的 SFZ 和 .license 放入 .phase2_models/Samples/</small>
           <div id="pack-list"></div>
         </details>
+        <details class="pack-panel" id="mw-ffmpeg">
+          <summary>本机 FFmpeg 编码自检</summary>
+          <div class="d-row">
+            <label for="mw-ffmpeg-path">外部 FFmpeg 路径</label>
+            <input id="mw-ffmpeg-path" class="daw-input" type="text" maxlength="1024" autocapitalize="off" autocomplete="off" spellcheck="false">
+          </div>
+          <small>只选择你信任的本机安装。检查仅计算文件摘要。自检会运行该程序分别试编码，不下载或上传文件。</small>
+          <div class="d-row">
+            <button type="button" id="mw-ffmpeg-inspect" class="btn-subtle" disabled>检查文件</button>
+            <button type="button" id="mw-ffmpeg-test" class="btn-subtle" disabled>信任此文件 · 自检并保存</button>
+            <button type="button" id="mw-ffmpeg-reset" class="btn-subtle">恢复 PATH</button>
+          </div>
+          <small id="mw-ffmpeg-result" role="status" aria-live="polite"></small>
+        </details>
         <details id="provider-panel">
           <summary>远程 GPU / Colab 节点与 BYOK 接口配置</summary>
           <div class="provider-grid">
@@ -899,7 +913,7 @@
     </div></div>
   </div>
   <script defer src="/web_synth.js?v=4.0e"></script>
-  <script defer src="/mv_exporter.js?v=4.0d"></script>
+  <script defer src="/mv_exporter.js?v=4.0d-g11-ffmpeg"></script>
   <script defer src="/performance.js?v=4.0d-local-vocal"></script>
   <script defer src="/studio.js?v=4.0d-m1-input"></script>
   <dialog id="color-palette" class="detail-panel"></dialog>
