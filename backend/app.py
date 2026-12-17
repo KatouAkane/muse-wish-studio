@@ -540,6 +540,7 @@ def create_app(
     max_inflight_upload_jobs: int = MAX_INFLIGHT_UPLOAD_JOBS,
     max_inflight_upload_bytes: int = MAX_INFLIGHT_UPLOAD_BYTES,
 ) -> FastAPI:
+    from studio_core.model_download import ModelDownload
     from studio_core.safe_fs import resolve_data_root
 
     ws_root = Path(workspace_root) if workspace_root else DEFAULT_WORKSPACE_ROOT
@@ -552,6 +553,7 @@ def create_app(
     frontend_dir = ws_root / "frontend"
 
     jobs = JobQueue(MAX_CONCURRENT_DSP_JOBS)
+    model_download = ModelDownload(data_root)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -565,6 +567,7 @@ def create_app(
         try:
             yield
         finally:
+            model_download.cancel()
             await asyncio.to_thread(jobs.close)
             await asyncio.to_thread(dsp_executor.shutdown)
 
@@ -630,7 +633,8 @@ def create_app(
             raise HTTPException(status_code=404, detail="No active or saved projects found; create a wish first.")
         return str(listed[0]["project_id"])
 
-    local_settings = register_catalog_routes(app.router, store, pack_reg, model_router, audio_router, frontend_dir)
+    local_settings = register_catalog_routes(app.router, store, pack_reg, model_router, audio_router, frontend_dir,
+                                            model_download)
     configured_models = os.environ.get("MUSEWISH_MODELS_DIR") if not workspace_root else None
     sample_root = Path(configured_models or (data_root / ".phase2_models")) / "Samples"
     register_user_region_route(app.router, UserRegionRegistry(sample_root), local_settings)

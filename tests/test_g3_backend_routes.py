@@ -36,6 +36,8 @@ GET /api/packs/{pack_id} 200 get_pack_detail sync
 GET /api/engines/providers 200 settings sync
 POST /api/engines/providers 200 save_providers async
 POST /api/engines/providers/{operation} 200 provider_action sync
+GET /api/engines/models 200 model_download_status sync
+POST /api/engines/models/{key}/{action} 202 model_download_action async
 POST /api/lead-sheet/{mode} 200 preview_sheet sync
 GET /api/engines/status 200 get_engines_status sync
 POST /api/engines/free-vram 200 free_engines_vram sync
@@ -116,6 +118,8 @@ LOCAL_SETTINGS_ROUTES = {
     "GET /api/engines/providers",
     "POST /api/engines/providers",
     "POST /api/engines/providers/{operation}",
+    "GET /api/engines/models",
+    "POST /api/engines/models/{key}/{action}",
 }
 
 

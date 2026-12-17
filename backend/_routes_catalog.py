@@ -16,6 +16,8 @@ from studio_core.audio import AudioEngineRouter
 from studio_core.instrument_catalog import get_instrument_catalog_payload
 from studio_core.live_director import LiveCoPilotHub
 from studio_core.model_router import MultiModelRouter
+from studio_core.model_download import ModelDownload
+from studio_core.model_download_transport import MODEL_ID
 from studio_core.models import WishBlueprint
 from studio_core.pack_loader import PackRegistry
 from .project_store import ProjectStore
@@ -83,6 +85,7 @@ def register_sample_routes(router: APIRouter, data_root: Path) -> None:
 def register_catalog_routes(
     router: APIRouter, store: ProjectStore, pack_reg: PackRegistry,
     model_router: MultiModelRouter, audio_router: AudioEngineRouter, frontend_dir: Path,
+    model_download: ModelDownload,
 ) -> Callable[[Request], None]:
     # ------------------------------------------------------------------
     # Health, Packs & 3-Core Engine Status
@@ -177,6 +180,36 @@ def register_catalog_routes(
             return {"ok":ok,"ms":round(1000*(time.monotonic()-start))}
         except Exception:
             raise HTTPException(502,detail="节点未配置、鉴权失败或连接超时") from None
+
+    @router.get("/api/engines/models", dependencies=[Depends(local_settings)])
+    def model_download_status():
+        return model_download.snapshot()
+
+    @router.post("/api/engines/models/{key}/{action}", status_code=202, dependencies=[Depends(local_settings)])
+    async def model_download_action(key: str, action: str, request: Request):
+        if (request.headers.get("origin") != str(request.base_url).rstrip("/")
+                or request.headers.get("sec-fetch-site") != "same-origin"
+                or request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json"):
+            raise HTTPException(403, detail="仅允许本机同源页面操作模型下载")
+        if key != MODEL_ID or action not in {"start", "cancel"}:
+            raise HTTPException(404, detail="未列入审核的模型或操作")
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > 128:
+                raise HTTPException(413, detail="模型操作请求过大")
+            body.extend(chunk)
+        try:
+            payload = json.loads(body)
+        except (UnicodeError, ValueError):
+            raise HTTPException(400, detail="无效的模型操作") from None
+        if type(payload) is not dict or set(payload) != {"confirmed"} or payload["confirmed"] is not True:
+            raise HTTPException(400, detail="需要显式确认模型操作")
+        if action == "start":
+            if not model_download.start():
+                raise HTTPException(409, detail="已有下载或正在清理的连接")
+        else:
+            model_download.cancel()
+        return model_download.snapshot()
 
     @router.post("/api/lead-sheet/{mode}")
     def preview_sheet(mode:str, payload:dict):

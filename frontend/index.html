@@ -797,6 +797,18 @@
           <small>将乐器 ID 同名的 SFZ 和 .license 放入 .phase2_models/Samples/</small>
           <div id="pack-list"></div>
         </details>
+        <details class="pack-panel" id="modal-engine">
+          <summary>模型管理 · 已审核清单</summary>
+          <strong>ACE-Step 1.5 VAE · MIT</strong>
+          <small>337.4 MB。魔搭优先；停滞 15 秒尝试 Hugging Face，后者停滞 25 秒暂停。只有你点击时才请求下载。</small>
+          <progress id="mw-model-progress" aria-label="模型下载进度" value="0" max="337431388"></progress>
+          <span id="mw-model-bytes"></span>
+          <div class="d-row">
+            <button id="mw-model-start" class="btn-subtle" type="button">下载 / 继续 / 校验现有文件</button>
+            <button id="mw-model-cancel" class="btn-subtle" type="button" disabled>暂停</button>
+          </div>
+          <small id="mw-model-status" role="status" aria-live="polite">未校验本机文件。</small>
+        </details>
         <details class="pack-panel" id="mw-ffmpeg">
           <summary>本机 FFmpeg 编码自检</summary>
           <div class="d-row">
@@ -929,6 +941,7 @@
   </div>
   <script defer src="/web_synth.js?v=4.0e"></script>
   <script defer src="/mv_exporter.js?v=4.0d-g11-ffmpeg"></script>
+  <script defer src="/model_manager.js?v=5.0-g11"></script>
   <script defer src="/performance.js?v=5.0-phrase"></script>
   <script defer src="/studio.js?v=4.0d-m1-input"></script>
   <dialog id="color-palette" class="detail-panel"></dialog>
