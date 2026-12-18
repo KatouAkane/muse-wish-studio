@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -75,7 +76,29 @@ def _output_path(path: str) -> Path:
     return out
 
 
-def _publish(out: Path, texts: dict[str, bytes], *, audio: np.ndarray | None = None, rate: int = 0):
+_EDIT_STEMS = {"A1_BGM_Ducked": "A1_BGM_Ducked.wav", "A2_Dialogue": "A2_Dialogue.wav"}
+_EDIT_MANIFEST = "dialogue_stems_manifest.json"
+_D_MANIFEST = "dialogue_mix_manifest.json"
+_TIMELINE = "dialogue_timeline.json"
+
+
+def _write_wav_leaf(root, name: str, samples: np.ndarray, rate: int) -> None:
+    def write(fh):
+        with wave.open(fh, "wb") as w:
+            w.setnchannels(2)
+            w.setsampwidth(2)
+            w.setframerate(rate)
+            w.writeframesraw(samples.tobytes(order="C"))
+    write_session_file(root, name, write)
+
+
+def _wav_digest(root, name: str) -> str:
+    with open_session_file(root, name, max_bytes=_MAX_WAV_BYTES) as fh:
+        return hashlib.file_digest(fh, "sha256").hexdigest()
+
+
+def _publish(out: Path, texts: dict[str, bytes], *, audio: np.ndarray | None = None, rate: int = 0,
+             editable: dict[str, np.ndarray] | None = None):
     with directory_session(out.parent) as parent:
         expected = None
         written = []
@@ -83,16 +106,29 @@ def _publish(out: Path, texts: dict[str, bytes], *, audio: np.ndarray | None = N
             with parent.new_directory(out.name) as dest:
                 expected = dest.identity
                 if audio is not None:
-                    def write_wav(fh):
-                        with wave.open(fh, "wb") as w:
-                            w.setnchannels(2)
-                            w.setsampwidth(2)
-                            w.setframerate(rate)
-                            w.writeframesraw(audio.tobytes(order="C"))
-                    write_session_file(dest, "mixed_master.wav", write_wav)
+                    _write_wav_leaf(dest, "mixed_master.wav", audio, rate)
                     written.append("mixed_master.wav")
-                # Manifests are inserted last; consumers never see a ready bundle
-                # until every referenced file has been written and flushed.
+                if editable is not None:
+                    if (audio is None or editable.keys() != _EDIT_STEMS.keys()
+                            or any(x.shape != audio.shape or x.dtype != np.dtype("<i2")
+                                   for x in editable.values())):
+                        raise ValueError("Editable stems do not share the master PCM clock")
+                    stem_assets = {}
+                    for bus, name in _EDIT_STEMS.items():
+                        _write_wav_leaf(dest, name, editable[bus], rate)
+                        written.append(name)
+                        stem_assets[bus] = {"wav": name, "sha256": _wav_digest(dest, name)}
+                    sidecar = {"schema_version": "1.0", "stage": "pre_master",
+                               "sample_rate_hz": rate, "channels": 2, "start_sample": 0,
+                               "sample_frames": len(audio),
+                               "sample_format": "s16le", "dialogue_manifest_sha256":
+                                   hashlib.sha256(texts[_D_MANIFEST]).hexdigest(),
+                               "reference_master": {"wav": "mixed_master.wav", "sha256":
+                                   _wav_digest(dest, "mixed_master.wav")},
+                               "tracks": stem_assets}
+                    write_session_file(dest, _EDIT_MANIFEST, lambda fh: fh.write(_dump(sidecar)))
+                    written.append(_EDIT_MANIFEST)
+                # Wire D is inserted last, after its existing assets and opt-in sidecars.
                 for name, content in texts.items():
                     write_session_file(dest, name, lambda fh: fh.write(content))
                     written.append(name)
@@ -152,6 +188,94 @@ def _run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _read_json(root, rel: str) -> tuple[object, str]:
+    if not rel.lower().endswith(".json"):
+        raise ValueError("Use relative .json input paths")
+
+    def pairs(values):
+        out = {}
+        for name, value in values:
+            if name in out:
+                raise ValueError("Duplicate JSON key")
+            out[name] = value
+        return out
+
+    def bad_constant(_):
+        raise ValueError("Non-finite JSON number")
+
+    cap = 256 * 1024
+    with open_session_file(root, rel, max_bytes=cap) as fh:
+        raw = fh.read(cap + 1)
+    if len(raw) > cap:
+        raise ValueError("JSON input exceeds the scene metadata budget")
+    value = json.loads(raw.decode("utf-8"), object_pairs_hook=pairs, parse_constant=bad_constant)
+    return value, hashlib.sha256(raw).hexdigest()
+
+
+def _edit_buses(bgm: np.ndarray, aligned: dict[str, np.ndarray], rate: int, depth: float) -> dict:
+    from .anime_dialogue import duck_gain
+    from .anime_loudness import pcm16
+
+    gain = duck_gain(len(bgm), rate, list(aligned.values()), depth)
+    if bgm.shape[1] == 1:
+        bgm = np.repeat(bgm, 2, axis=1)
+    dialogue = np.zeros_like(bgm)
+    for role in sorted(aligned):
+        dialogue += aligned[role]
+    return {"A1_BGM_Ducked": pcm16(bgm * gain[:, None]), "A2_Dialogue": pcm16(dialogue)}
+
+
+def _run_scripted(args: argparse.Namespace) -> int:
+    from . import dialogue_subtitles as subtitles
+    from . import dialogue_timeline as timeline
+
+    try:
+        out = _output_path(args.out_dir)
+        with directory_session(args.input_root) as root:
+            rate, bgm = _read_pcm(root, args.bgm, _MAX_INPUT_FLOATS)
+            samples = len(bgm)
+            frames = timeline.picture_frames(samples, rate)
+            grid, grid_sha = _read_json(root, args.timing_grid)
+            scene, scene_sha = _read_json(root, args.script)
+            anchors = timeline.parse_timing_grid(grid, samples, rate)
+            script = timeline.parse_script(scene, frames)
+            remaining = _MAX_INPUT_FLOATS - bgm.size
+            roles = script.visible_cast
+            if args.edit_stems:
+                # Reserve two stereo output buses as well as all aligned roles.
+                remaining -= 4 * samples
+            room_for_clips = remaining - 2 * samples * len(roles)
+            if room_for_clips <= 0:
+                raise ValueError("Aligned dialogue sample budget exceeded; split the episode into scenes")
+            clips = {}
+            for line in script.lines:
+                if line.wav not in clips:
+                    clip_rate, clip = _read_pcm(root, line.wav, room_for_clips)
+                    if clip_rate != rate:
+                        raise ValueError("Every dialogue clip must match the BGM sample clock")
+                    room_for_clips -= clip.size
+                    remaining -= clip.size
+                    clips[line.wav] = clip
+        cues = timeline.plan(script, anchors, {k: len(v) for k, v in clips.items()}, samples, rate)
+        aligned = timeline.align(cues, clips, samples, remaining, visible_cast=script.visible_cast)
+        ass, vtt = subtitles.render(cues, rate)
+        audio, manifest = mix_dialogue(bgm, aligned, rate, args.duck_db)
+        editable = _edit_buses(bgm, aligned, rate, args.duck_db) if args.edit_stems else None
+        timing_receipt = timeline.receipt(cues, samples, rate)
+        timing_receipt.update(timing_grid_sha256=grid_sha, script_sha256=scene_sha)
+        _publish(out, {"dialogue.ass": ass, "dialogue.vtt": vtt,
+                       _TIMELINE: _dump(timing_receipt),
+                       _D_MANIFEST: _dump(manifest)}, audio=audio, rate=rate, editable=editable)
+    except (ValueError, OSError, wave.Error, EOFError, RecursionError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    reply = {"manifest": str(out / _D_MANIFEST), "timeline": str(out / _TIMELINE)}
+    if args.edit_stems:
+        reply["editable_stems"] = str(out / _EDIT_MANIFEST)
+    print(json.dumps(reply, ensure_ascii=False))
+    return 0
+
+
 def configure_anime_audio(sub, shared):
     timing = sub.add_parser("ingest-audio", parents=[shared], help="Publish a local reference WAV's 24 fps timing grid")
     timing.add_argument("wav", help="Relative PCM WAV path inside --input-root")
@@ -160,7 +284,15 @@ def configure_anime_audio(sub, shared):
     dialogue.add_argument("--dialogue", action="append", required=True,
                           help="character_id=relative_stem.wav (repeat; scene-aligned from sample zero)")
     dialogue.add_argument("--duck-db", type=float, default=7.5)
-    for parser in (timing, dialogue):
+    scripted = sub.add_parser("mix-dialogue-scripted", parents=[shared],
+                              help="Schedule local dialogue clips and publish bilingual ASS/VTT")
+    scripted.add_argument("bgm", help="Relative background PCM WAV path inside --input-root")
+    scripted.add_argument("--timing-grid", required=True, help="Relative v1.0 anime_timing_grid.json")
+    scripted.add_argument("--script", required=True, help="Relative v1.0 dialogue script JSON")
+    scripted.add_argument("--duck-db", type=float, default=7.5)
+    scripted.add_argument("--edit-stems", action="store_true", help="Emit two aligned pre-master editable stems")
+    for parser in (timing, dialogue, scripted):
         parser.add_argument("--input-root", required=True, help="Existing local media directory")
         parser.add_argument("--out-dir", required=True, help="New result folder with an existing parent")
         parser.set_defaults(func=_run)
+    scripted.set_defaults(func=_run_scripted)
