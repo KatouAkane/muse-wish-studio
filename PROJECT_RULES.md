@@ -1,23 +1,24 @@
-# PROJECT_RULES — `muse-wish-studio` 项目宪法（v4.0 基线 · SE-Collab 分舱冻结）
+# PROJECT_RULES — `muse-wish-studio` 项目宪法（v5.1 · Wave Plus W2 契约冻结）
 
-> **定位**：面向 Antigravity（Windows 11 + **NVIDIA GeForce RTX 5070 Laptop GPU 8GB VRAM**）与本地全屏 Web DAW（`http://127.0.0.1:8765`）的**100% MIT 洁净室双栖许愿式 AI 音乐创作、真人实录修音、动态歌词 MV 与 EP 专辑母带平台**，通过开放文件协议松耦合打通 `bunko-illustrator`、`dsh-plugin-comfy-scratch` 与 `flow-video-director`。
+> **定位**：面向 Antigravity（Windows 11 + **NVIDIA GeForce RTX 5070 Laptop GPU 8GB VRAM**）与本地全屏 Web DAW（`http://127.0.0.1:8765`）的**双栖许愿式 AI 音乐创作、真人实录修音、番剧音轨拉片/对白闪避与 EP 专辑母带平台**（仓库源码遵循根目录 `PolyForm Noncommercial License 1.0.0`，第三方依赖与创作者产出坚持 100% MIT/Apache-2.0/CC0-1.0 洁净室商业合规，见 `THIRD_PARTY_NOTICES.md`），通过开放文件协议松耦合打通 `bunko-illustrator`、`dsh-plugin-comfy-scratch` 与 `flow-video-director`。
 
 ---
 
 ## 1. 研发源码与创作资产彻底对称隔离红线（SE Physical Isolation）
 
 1. **目录职责一刀切**：
-   - **纯源码研发仓**：`d:\ai\gemini\Software Engineering\projects\muse-wish-studio\`（独立 Git 仓，仅存 `studio_core/`、`backend/`、`frontend/`、`packs/`、`plugin/`、`desktop-tauri/`、`notebooks/`、`scripts/`、`tests/` 与工程文档；**严禁**在源码仓内生成 `projects/`、`.musewish-control/` 或 `__pycache__/`）。
-   - **创作数据与 GPU 权重盘**：`d:\ai\gemini\音乐\`（由 `studio_core.safe_fs.resolve_data_root()` 自动解析，存放用户歌曲工程 `projects/mw_*`、风格音色库 `projects/_personas/`、独立 CUDA 虚拟环境 `.venv-gpu/` 与绿牌模型权重 `.phase2_models/`）。
-   - **宿主插件镜像**：`C:\Users\lenovo\.gemini\config\plugins\muse-wish-studio\`，**仅在双轨验收 `PASS` 并 `git commit` 后由 `.\sync-plugin.ps1` 事务镜像同步**；Codex 施工（`BUILD`）与审计（`AUDIT`）阶段**严禁**触碰 `~/.gemini/config/**` 或运行 `sync-plugin.ps1`，亦严禁篡改 `~/.gemini/config/config.json`。
-2. **测试完全临时隔离**：所有单测与 `.\check.ps1` 统一在自动清理的系统 `%TEMP%` 目录下以 `python -B` 运行，**严禁读写或删除 `d:\ai\gemini\音乐\projects\mw_20261207_*` 等真实用户歌曲工程**。
+   - **纯源码研发仓**：`<WORKSPACE_ROOT>/projects/muse-wish-studio/`（独立 Git 仓，仅存 `studio_core/`、`backend/`、`frontend/`、`packs/`、`plugin/`、`desktop-tauri/`、`notebooks/`、`scripts/`、`tests/` 与工程文档；**严禁**在源码仓内生成 `projects/`、`.musewish-control/` 或 `__pycache__/`）。
+   - **创作数据与 GPU 权重盘**：`<MUSEWISH_DATA_ROOT>`（由 `studio_core.safe_fs.resolve_data_root()` 自动解析，存放用户歌曲工程 `projects/mw_*`、风格音色库 `projects/_personas/`、独立 CUDA 虚拟环境 `.venv-gpu/` 与绿牌模型权重 `.phase2_models/`）。
+   - **宿主插件镜像**：`~/.gemini/config/plugins/muse-wish-studio/`，**仅在双轨验收 `PASS` 并 `git commit` 后由 `.\sync-plugin.ps1` 事务镜像同步**；Codex 施工（`BUILD`）与审计（`AUDIT`）阶段**严禁**触碰 `~/.gemini/config/**` 或运行 `sync-plugin.ps1`，亦严禁篡改 `~/.gemini/config/config.json`。
+2. **测试完全临时隔离**：所有单测与 `.\check.ps1` 统一在自动清理的系统 `%TEMP%` 目录下以 `python -B` 运行，**严禁读写或删除真实用户歌曲工程**。
 
 ---
 
-## 2. 100% MIT 洁净室商业合规与安全边界（Commercial Clean-Room Law）
+## 2. 仓库协议与第三方依赖洁净室合规（PolyForm Repo + Clean-Room Dependencies）
 
-1. **零传染许可证与零空壳铁律**：
-   - `studio_core/`、`backend/`、`frontend/`、`packs/`、`plugin/`、`desktop-tauri/` 保持 100% 原创 MIT 状态，正式代码零 `TODO` / `FIXME` / `XXX` 占位；内置 57 条真采样保持 100% `CC0-1.0` 离线 SHA-256 可复现校验（`scripts/build_cc0_sample_bank.py --verify`）。
+1. **协议边界与零空壳铁律**：
+   - **仓库源码协议**：本仓库整体源码采用根目录 `LICENSE` 指定的 **`PolyForm Noncommercial License 1.0.0`**（防止商业倒卖）；创作者使用本工具产出的原创词曲/音频/工程归创作者自由使用（详见 `THIRD_PARTY_NOTICES.md`）。
+   - **依赖与素材洁净室**：`studio_core/`、`backend/`、`frontend/`、`packs/`、`plugin/`、`desktop-tauri/` 仅引入宽松开源（MIT / Apache-2.0 / BSD）依赖，正式代码零 `TODO` / `FIXME` / `XXX` 占位；内置 57 条真采样保持 100% `CC0-1.0` 离线 SHA-256 可复现校验（`scripts/build_cc0_sample_bank.py --verify`）。
    - **红牌永久封杀**：严禁引入任何传染性开源协议或非商用依赖、权重及内置编码器二进制（严禁在仓库内置或静默下载 `ffmpeg.exe`，仅按需通过 `shutil.which("ffmpeg")` 或用户显式配置的外部路径子进程调用）。
    - **绿牌解耦模型簇（`:8019` 独立进程 / Colab 隧道）**：仅挂载 `ACE-Step 1.5 (MIT)`（LoRA 严格白名单锁死纯 `.safetensors`，拒绝一切 Pickle 权重格式）、`OpenVoice V2 (MIT)`、`CosyVoice 2 (Apache-2.0)`、`Demucs v4 (MIT)`、`BasicPitch (Apache-2.0)`。
 2. **文件系统与凭据零泄漏**：
@@ -54,7 +55,7 @@
 1. **跨插件开放文件协议（零私有硬耦合）**：
    - **`bunko-illustrator`**：只读解析 `visual_dna.json` / `.character-card.json` 白名单角色意象、色板与安全原画；
    - **`dsh-plugin-comfy-scratch`**：导出专辑/单曲封面 `.csrecipe.json` 安全积木配方（锁死 RX 9070 XT / RTX 5070 防死锁参数与 `review_first`）；
-   - **`flow-video-director`**：产出 `MuseWish/beat-grid/1`（`beat_grid_storyboard.json`）及合规 `video_project.json` 至 `d:\ai\gemini\视频\projects\<slug>\`（默认 `quote_budget.approved_by_user: false` 严守 Gate 0 事前报价红线）。
+   - **`flow-video-director`**：产出 `MuseWish/beat-grid/1`（`beat_grid_storyboard.json`）、`anime_timing_grid.json`、`dialogue_mix_manifest.json` 及合规 `video_project.json` 至 `<VIDEO_PROJECTS_ROOT>/<slug>/`（默认 `quote_budget.approved_by_user: false` 严守 Gate 0 事前报价红线）。
 2. **单一硬门禁命令**：
    - **Windows 本机**：`powershell -NoProfile -ExecutionPolicy Bypass -File .\check.ps1`
    - **Linux 云端沙盒（`Dot` / CI）**：`python3 -B scripts/check_portable.py`

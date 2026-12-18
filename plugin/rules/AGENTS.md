@@ -11,8 +11,8 @@
    - 门禁返修严格执行 **2 轮无增益硬熔断（`max_retries = 2`）**：连续两轮评分净提升 `< 0.5` 立即保存工程并交回人工决策。
    - 稀缺 `3p` 池（Claude）剩余 `< 30%` 时严禁调用，自动回落至 Gemini 主池；常规英文俚语填词或爵士重配优先通过工作台「🤝 Plus 协同桥」交由高性价比 `GPT-6.2 Sol`。
 
-3. **100% MIT 洁净室商业合规**：
-   - 严禁引入或拷贝任何 `GPL` / `AGPL` / `CC-BY-NC` 依赖或权重（如 `Seed-VC`、`Strudel`、`pedalboard`、`MusicGen`、`DiffSinger` 非商用声库）。Phase 2 本机 GPU 扩展仅限挂载 MIT / Apache-2.0 可商用模型（`ACE-Step 1.5`、`DiffRhythm 2`、`OpenVoice V2`、`CosyVoice 2`、`Demucs v4`、`BasicPitch`）。
+3. **依赖与产物洁净室合规（仓库源码遵循根目录 `PolyForm Noncommercial 1.0.0`）**：
+   - 严禁引入或拷贝任何 `GPL` / `AGPL` / `CC-BY-NC` 依赖或权重（如 `Seed-VC`、`Strudel`、`pedalboard`、`MusicGen`、`DiffSinger` 非商用声库）。Phase 2 本机 GPU 扩展仅限挂载 MIT / Apache-2.0 可商用模型（`ACE-Step 1.5`、`DiffRhythm 2`、`OpenVoice V2`、`CosyVoice 2`、`Demucs v4`、`BasicPitch`）；创作者使用本工具产出的词曲/音频归创作者自由使用。
 
 4. **三语词曲咬合与去 AI 匠气红线**：
    - 中文严查四声走势防倒字与十三辙，日语严守 Mora（拗音合 1 拍、促音半拍、拨音/长音占拍），英语实词主重音必落强拍或切分重音位，句尾留 `>= 0.5` 拍气口。
