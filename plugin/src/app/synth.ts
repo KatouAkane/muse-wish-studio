@@ -2,25 +2,40 @@ import type { SidebarBlueprint, SidebarSection } from './contracts.js';
 
 // =========================================================================
 // Built-in CSP-safe WebAudio Poly-Synth (zero external assets)
+// Supports full-song playback, section jump, and seamless single-section loop.
 // =========================================================================
 
 function midiToFreq(midi: number) {
   return 440 * Math.pow(2, (Number(midi) - 69) / 12);
 }
 
-type Tick = { beat: number; totalBeats: number; sectionId: string };
-interface PlayOptions {
+export interface SynthTick {
+  beat: number;
+  totalBeats: number;
+  sectionId: string;
+  elapsedSec: number;
+  totalSec: number;
+}
+
+export interface PlayOptions {
   sectionId?: string | null;
-  onTick?: ((tick: Tick) => void) | null;
+  startSectionId?: string | null;
+  loop?: boolean;
+  onTick?: ((tick: SynthTick) => void) | null;
   onEnded?: (() => void) | null;
 }
-interface Channel { level: GainNode; pan: StereoPannerNode }
+
+interface Channel {
+  level: GainNode;
+  pan: StereoPannerNode;
+}
 
 class MiniWishSynth {
   declare ctx: AudioContext | null;
   declare master: GainNode | null;
   declare noiseBuf: AudioBuffer | null;
   declare isPlaying: boolean;
+  declare loopMode: boolean;
   declare timerId: number | null;
   declare timeline: { section: SidebarSection; startStep16: number; endStep16: number }[];
   declare totalSteps16: number;
@@ -38,6 +53,7 @@ class MiniWishSynth {
     this.master = null;
     this.noiseBuf = null;
     this.isPlaying = false;
+    this.loopMode = false;
     this.timerId = null;
     this.timeline = [];
     this.totalSteps16 = 0;
@@ -171,7 +187,10 @@ class MiniWishSynth {
     }
   }
 
-  play(blueprint: SidebarBlueprint, { sectionId = null, onTick = null, onEnded = null }: PlayOptions = {}) {
+  play(
+    blueprint: SidebarBlueprint,
+    { sectionId = null, startSectionId = null, loop = false, onTick = null, onEnded = null }: PlayOptions = {}
+  ) {
     this.stop();
     const ctx = this.ensureCtx();
     const allSecs = Array.isArray(blueprint?.sections) ? blueprint.sections : [];
@@ -179,6 +198,7 @@ class MiniWishSynth {
     if (!targetSecs.length) return;
 
     this.blueprint = blueprint;
+    this.loopMode = Boolean(loop);
     this.stepsPerBar = blueprint.time_sig === '6/8' || blueprint.time_sig === '3/4' ? 12 : 16;
     this.channels = new Map();
     for (const t of blueprint.tracks_mix || []) {
@@ -200,28 +220,38 @@ class MiniWishSynth {
       cursor += steps;
     }
     this.totalSteps16 = cursor;
-    this.currentStep16 = 0;
+    let initialStep = 0;
+    if (!sectionId && startSectionId) {
+      const found = this.timeline.find((e) => e.section.id === startSectionId);
+      if (found) initialStep = found.startStep16;
+    }
+    this.currentStep16 = initialStep;
     this.nextStepTime = ctx.currentTime + 0.04;
     this.isPlaying = true;
     this.timerId = window.setInterval(() => this.scheduler(), 28);
   }
 
   updateLevels() {
+    if (!this.ctx) return;
     const tracks = this.blueprint?.tracks_mix || [];
-    const solo = tracks.some(t => t.solo);
+    const solo = tracks.some((t) => t.solo);
     for (const t of tracks) {
       const bus = this.channels?.get(t.name);
-      if (bus) bus.level.gain.setTargetAtTime(t.mute || (solo && !t.solo) ? 0 : 10 ** (t.gain_db / 20), this.ctx.currentTime, 0.008);
+      if (bus) {
+        const linear = t.mute || (solo && !t.solo) ? 0 : 10 ** (t.gain_db / 20);
+        bus.level.gain.setTargetAtTime(linear, this.ctx.currentTime, 0.008);
+      }
     }
   }
 
   stop() {
-    for (const {level, pan} of this.channels?.values() || []) {
+    for (const { level, pan } of this.channels?.values() || []) {
       level.disconnect();
       pan.disconnect();
     }
     this.channels?.clear();
     this.isPlaying = false;
+    this.loopMode = false;
     if (this.timerId !== null) {
       window.clearInterval(this.timerId);
       this.timerId = null;
@@ -236,9 +266,13 @@ class MiniWishSynth {
 
     while (this.nextStepTime < this.ctx.currentTime + 0.12) {
       if (this.currentStep16 >= this.totalSteps16) {
-        this.stop();
-        if (typeof this.onEnded === 'function') this.onEnded();
-        return;
+        if (this.loopMode && this.totalSteps16 > 0) {
+          this.currentStep16 = 0;
+        } else {
+          this.stop();
+          if (typeof this.onEnded === 'function') this.onEnded();
+          return;
+        }
       }
       this.scheduleStep(this.currentStep16, this.nextStepTime, secPerBeat);
       this.nextStepTime += secPerStep16;
@@ -251,7 +285,6 @@ class MiniWishSynth {
     if (!entry) return;
     const sec = entry.section;
     const localStep16 = globalStep16 - entry.startStep16;
-    const localBeat = localStep16 * 0.25;
     const stepInBar = localStep16 % this.stepsPerBar;
     const lastBar = localStep16 >= (sec.bars - 1) * this.stepsPerBar;
     const beats = this.stepsPerBar / 4;
@@ -271,29 +304,48 @@ class MiniWishSynth {
         }
       } else {
         const bass = track.name === 'bass';
-        const notes = bass ? sec.bass_notes : track.name === 'arp' ? sec.arp_notes
-          : ['vocal', 'melody'].includes(track.name) ? sec.melody_notes : sec.track_notes?.[track.name];
+        const notes = bass
+          ? sec.bass_notes
+          : track.name === 'arp'
+            ? sec.arp_notes
+            : ['vocal', 'melody'].includes(track.name)
+              ? sec.melody_notes
+              : sec.track_notes?.[track.name];
         for (const n of notes || []) {
           if (Math.round(n.beat * 4) !== localStep16) continue;
           if (n.lane || track.role === 'perc' || track.role === 'drums') {
             this.triggerDrum(n.lane || 'rim', n.velocity || 84, when);
             continue;
           }
-          this.triggerTone(n.pitch, (n.duration ?? 0.25) * secPerBeat, n.velocity || 82, when,
-            bass ? 'sawtooth' : track.name === 'arp' ? 'sine' : 'triangle', bass ? 620 : 3300, 0.19);
+          this.triggerTone(
+            n.pitch,
+            (n.duration ?? 0.25) * secPerBeat,
+            n.velocity || 82,
+            when,
+            bass ? 'sawtooth' : track.name === 'arp' ? 'sine' : 'triangle',
+            bass ? 620 : 3300,
+            0.19
+          );
         }
       }
     }
     this.channelTarget = null;
+
+    const beat = globalStep16 * 0.25;
+    const totalBeats = this.totalSteps16 * 0.25;
+    const elapsedSec = beat * secPerBeat;
+    const totalSec = totalBeats * secPerBeat;
 
     const delayMs = Math.max(0, Math.round((when - this.ctx.currentTime) * 1000));
     window.setTimeout(() => {
       if (!this.isPlaying) return;
       if (typeof this.onTick === 'function') {
         this.onTick({
-          beat: globalStep16 * 0.25,
-          totalBeats: this.totalSteps16 * 0.25,
+          beat,
+          totalBeats,
           sectionId: sec.id,
+          elapsedSec,
+          totalSec,
         });
       }
     }, delayMs);

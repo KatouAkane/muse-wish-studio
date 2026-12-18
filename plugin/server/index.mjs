@@ -117,12 +117,15 @@ function computeProsodyOverview(rawProject) {
       totalTokens += 1;
       if (tok && tok.prosody_ok === false) {
         badTokens += 1;
-        if (tokenIssues.length < 8) {
+        if (tokenIssues.length < 16) {
           tokenIssues.push({
             section_id: sec.id,
             section_label: sec.label || sec.kind || sec.id,
             text: String(tok.text || ''),
             phonetic: String(tok.phonetic || ''),
+            lang: String(tok.lang || bp.language_mode || 'zh'),
+            tone_or_stress: Number(tok.tone_or_stress ?? 0),
+            candidates: Array.isArray(tok.candidates) ? tok.candidates.slice(0, 4).map(String) : [],
             hint: String(tok.issue_hint || '声调/重音与旋律走势冲突'),
           });
         }
@@ -184,7 +187,7 @@ function formatProjectDetail(raw) {
       energy: Number(sec.energy ?? 0.6),
       locked: Boolean(sec.locked),
       lyrics_lines: Array.isArray(sec.lyrics_lines) ? sec.lyrics_lines : [],
-      lyric_tokens: toks.slice(0, 64),
+      lyric_tokens: toks.slice(0, 256),
       prosody_conflict_count: badCount,
       chords: Array.isArray(sec.chords) ? sec.chords : [],
       melody_notes: Array.isArray(sec.melody_notes) ? sec.melody_notes : [],

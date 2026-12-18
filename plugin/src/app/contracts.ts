@@ -11,21 +11,36 @@ export interface SidebarTrack {
   active_sections?: string[];
 }
 
-interface Note {
+export interface Note {
   beat: number;
   pitch: number;
   duration?: number;
   velocity?: number;
   lane?: string;
 }
-interface Chord {
+
+export interface Chord {
   bar: number;
   beat?: number;
   duration?: number;
   midi_voicing: number[];
   symbol?: string;
 }
-type DrumGrid = Record<string, (boolean | number)[]>;
+
+export type DrumGrid = Record<string, (boolean | number)[]>;
+
+export interface SidebarLyricToken {
+  text: string;
+  lang?: string;
+  phonetic?: string;
+  tone_or_stress?: number;
+  beat_start?: number;
+  duration_beats?: number;
+  midi_pitch?: number;
+  prosody_ok: boolean;
+  issue_hint?: string;
+  candidates?: string[];
+}
 
 export interface SidebarSection {
   id: string;
@@ -36,7 +51,7 @@ export interface SidebarSection {
   locked: boolean;
   prosody_conflict_count: number;
   lyrics_lines?: string[];
-  lyric_tokens?: { text: string; prosody_ok: boolean }[];
+  lyric_tokens?: SidebarLyricToken[];
   chords?: Chord[];
   bass_notes?: Note[];
   arp_notes?: Note[];
@@ -64,15 +79,35 @@ export interface SidebarBlueprint {
   tracks_mix: SidebarTrack[];
 }
 
-interface QaGate { score: number; passed: boolean; summary?: string }
-interface ProsodyConflict {
+export interface QaGate {
+  score: number;
+  passed: boolean;
+  summary?: string;
+}
+
+export interface ProsodyConflict {
   section_label?: string;
   section_id?: string;
   text?: string;
   syllable?: string;
+  phonetic?: string;
+  lang?: string;
+  tone_or_stress?: number;
+  candidates?: string[];
   hint?: string;
   reason?: string;
+  line_index?: number;
 }
+
+export interface StyleIssue {
+  phrase?: string;
+  message?: string;
+  suggestion?: string;
+  section_id?: string;
+  section_label?: string;
+  line_index?: number;
+}
+
 export interface ProsodyOverview {
   prosody_score?: number | null;
   passed?: boolean;
@@ -80,9 +115,10 @@ export interface ProsodyOverview {
   linter_score?: number | null;
   conflict_count?: number;
   mode?: string;
-  issues?: (string | { phrase?: string; message?: string })[];
+  issues?: (string | StyleIssue)[];
   prosody_conflicts?: ProsodyConflict[];
 }
+
 export interface SidebarProject {
   project_id: string;
   project_file_uri?: string;
@@ -95,7 +131,13 @@ export interface SidebarProject {
   prosody_overview?: ProsodyOverview;
   qa_report?: { passed: boolean; overall_score: number; gates?: Record<string, QaGate> };
 }
-export interface SidebarPack { id: string; name: string; default_bpm: number }
+
+export interface SidebarPack {
+  id: string;
+  name: string;
+  default_bpm: number;
+}
+
 export interface SidebarSnapshot {
   active_project_id?: string | null;
   active_project?: SidebarProject | null;
