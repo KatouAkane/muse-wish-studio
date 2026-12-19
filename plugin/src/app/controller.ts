@@ -146,7 +146,7 @@ function writeStorage(key: string, value: unknown): void {
 
 export function clampMixerWidth(width: number): number {
   const n = Number(width);
-  if (!Number.isFinite(n)) return 336;
+  if (!Number.isFinite(n)) return 356;
   return Math.max(MIXER_MIN_WIDTH, Math.min(MIXER_MAX_WIDTH, Math.round(n)));
 }
 
@@ -161,7 +161,7 @@ export function detectLayoutMode(): 'aux' | 'global' {
 
 const initialGlobalPrefs = readStorage<GlobalUiPrefs>(GLOBAL_PREFS_KEY, {
   mixerCollapsed: false,
-  mixerWidth: 336,
+  mixerWidth: 356,
   lyricsScope: 'all',
   showAnnotations: true,
 });

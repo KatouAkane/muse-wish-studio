@@ -150,13 +150,13 @@ function glyph(name: GlyphName) {
 function getGateLampEntries(ap: SidebarProject) {
   const gates = ap.qa_report?.gates || {};
   const list = [
-    { id: 'G1', fullKey: 'G1_true_peak', label: 'G1 真峰值防削波', g: gates.G1_true_peak },
-    { id: 'G2', fullKey: 'G2_loudness_dynamics', label: 'G2 响度与动态', g: gates.G2_loudness_dynamics },
-    { id: 'G3', fullKey: 'G3_harmonic_alignment', label: 'G3 强拍和声贴合', g: gates.G3_harmonic_alignment },
-    { id: 'G4', fullKey: 'G4_prosody_and_cliche', label: 'G4 三语咬合去套话', g: gates.G4_prosody_and_cliche },
+    { id: 'G1', fullKey: 'G1_true_peak', label: 'G1 防破音（真峰值）', g: gates.G1_true_peak },
+    { id: 'G2', fullKey: 'G2_loudness_dynamics', label: 'G2 音量平稳（响度与动态）', g: gates.G2_loudness_dynamics },
+    { id: 'G3', fullKey: 'G3_harmonic_alignment', label: 'G3 和声贴合（强拍对齐）', g: gates.G3_harmonic_alignment },
+    { id: 'G4', fullKey: 'G4_prosody_and_cliche', label: 'G4 咬字防倒字与去套话', g: gates.G4_prosody_and_cliche },
   ];
   if (gates.G5_acoustic_clarity) {
-    list.push({ id: 'G5', fullKey: 'G5_acoustic_clarity', label: 'G5 音准与清晰度', g: gates.G5_acoustic_clarity });
+    list.push({ id: 'G5', fullKey: 'G5_acoustic_clarity', label: 'G5 人声清晰度与音准', g: gates.G5_acoustic_clarity });
   }
   return list;
 }
@@ -598,7 +598,7 @@ function renderGlobalTransportBar(ap: SidebarProject | null, bp: SidebarBlueprin
           onClick: handleLaunchFullscreenStudio,
         },
         el('span', { className: `mw-status-dot ${studioOnline ? 'online' : ''}` }),
-        '在 DAW 中精修',
+        '全屏 DAW',
         glyph('external')
       )
     )
