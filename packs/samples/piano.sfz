@@ -1,0 +1,5 @@
+<region> sample=piano/p1.wav pitch_keycenter=36 lokey=0 hikey=42
+<region> sample=piano/p2.wav pitch_keycenter=48 lokey=43 hikey=54
+<region> sample=piano/p3.wav pitch_keycenter=60 lokey=55 hikey=66
+<region> sample=piano/p4.wav pitch_keycenter=72 lokey=67 hikey=78
+<region> sample=piano/p5.wav pitch_keycenter=84 lokey=79 hikey=127

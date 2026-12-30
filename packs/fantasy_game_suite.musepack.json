@@ -1,0 +1,62 @@
+{
+  "id": "fantasy_game_suite",
+  "name": "星辉遗迹 · 独立游戏动态配乐包",
+  "version": "1.0.0",
+  "license": "MIT",
+  "default_bpm": 124,
+  "bpm_range": [90, 150],
+  "default_key": "D",
+  "scale_mode": "dorian",
+  "swing_ratio": 0.0,
+  "game_loop_default": true,
+  "ambience_default": "ocean_wave",
+  "instruments": {
+    "chords": "silk_strings",
+    "bass": "deep_cello_pulse",
+    "drums": "cinematic_toms",
+    "arp": "celesta_harp_arp",
+    "vocal": "ethereal_choir"
+  },
+  "progressions": {
+    "A": ["Dm7", "G", "C", "Am7"],
+    "B": ["Bbmaj7", "C", "Dm9", "G7"],
+    "C": ["Gm7", "Am7", "Bbmaj7", "Asus4"]
+  },
+  "drum_patterns": {
+    "Verse": {
+      "kick":  [1,0,0,0, 0,0,1,0, 0,0,1,0, 0,0,0,0],
+      "snare": [0,0,0,0, 0,0,0,0, 0,0,0,0, 1,0,0,0],
+      "chh":   [1,0,0,1, 1,0,0,1, 1,0,0,1, 1,0,0,1],
+      "ohh":   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0],
+      "clap":  [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0]
+    },
+    "Chorus": {
+      "kick":  [1,0,1,0, 0,1,1,0, 1,0,1,0, 1,1,0,1],
+      "snare": [0,0,0,0, 1,0,0,1, 0,0,0,0, 1,0,1,0],
+      "chh":   [1,1,1,1, 1,1,1,1, 1,1,1,1, 1,1,1,1],
+      "ohh":   [0,0,0,0, 0,0,0,1, 0,0,0,0, 0,0,0,1],
+      "clap":  [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0]
+    }
+  },
+  "prompt_tags": "Indie JRPG & Adventure Game Adaptive Soundtrack, Dorian mode quartal harmony, celesta harp arpeggios, lush string ensemble, seamless loop ready",
+  "sample_lyrics": {
+    "zh": [
+      "苔藓漫过石阶古老的刻度",
+      "风灯在回廊尽头轻轻晃动",
+      "拾起铜钥匙推开沉睡门扉",
+      "钟摆重新数起遗忘的晨晖"
+    ],
+    "ja": [
+      "苔むした石段刻まれた文字",
+      "回廊の奥で揺れる古い灯",
+      "錆びた鍵回し扉を開ければ",
+      "止まった時計が朝を数え出す"
+    ],
+    "en": [
+      "Moss grows across the carved temple stair",
+      "Lantern flame trembles in cavern air",
+      "Turn the brass key in the weathered door",
+      "Pendulum wakes on the sunlit floor"
+    ]
+  }
+}

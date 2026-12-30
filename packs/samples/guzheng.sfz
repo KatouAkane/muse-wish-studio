@@ -1,0 +1,5 @@
+<region> sample=guzheng/guzheng0.wav pitch_keycenter=59 lokey=0 hikey=62
+<region> sample=guzheng/guzheng1.wav pitch_keycenter=66 lokey=63 hikey=68
+<region> sample=guzheng/guzheng2.wav pitch_keycenter=71 lokey=69 hikey=74
+<region> sample=guzheng/guzheng3.wav pitch_keycenter=78 lokey=75 hikey=80
+<region> sample=guzheng/guzheng4.wav pitch_keycenter=83 lokey=81 hikey=127

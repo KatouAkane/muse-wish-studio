@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "studio.musewish.daw",
+  "productName": "MuseWish Studio",
+  "version": "3.0.0",
+  "build": {"frontendDist": "../frontend"},
+  "app": {
+    "windows": [{"label":"main","title":"音愿工坊 · MuseWish Studio","url":"http://127.0.0.1:8765","width":1440,"height":900,"minWidth":920,"minHeight":640}],
+    "security": {"capabilities":[]}
+  },
+  "bundle": {"active":false,"icon":["icons/icon.ico"]}
+}

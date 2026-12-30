@@ -1,0 +1,73 @@
+{
+  "id": "jrock_shinkai_sprint",
+  "name": "夏空疾走 · 日系青春摇滚 J-Rock",
+  "version": "1.0.0",
+  "license": "MIT",
+  "default_bpm": 166,
+  "bpm_range": [142, 188],
+  "default_key": "G",
+  "scale_mode": "major",
+  "swing_ratio": 0.0,
+  "ambience_default": "none",
+  "instruments": {
+    "chords": "bright_piano_guitar",
+    "bass": "driving_pick_bass",
+    "drums": "tight_rock_kit",
+    "arp": "sparkle_bell_arp",
+    "vocal": "clear_energetic"
+  },
+  "progressions": {
+    "A": ["Cadd9", "D", "Bm7", "Em7"],
+    "B": ["Am7", "Bm7", "Cmaj7", "D7sus4"],
+    "C": ["Cmaj7", "D", "B7", "Em7"]
+  },
+  "drum_patterns": {
+    "Verse": {
+      "kick":  [1,0,1,0, 0,0,1,0, 1,0,1,0, 0,0,1,0],
+      "snare": [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+      "chh":   [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0],
+      "ohh":   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0],
+      "clap":  [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0]
+    },
+    "Chorus": {
+      "kick":  [1,0,1,0, 0,1,1,0, 1,0,1,0, 0,1,1,0],
+      "snare": [0,0,0,0, 1,0,0,1, 0,0,0,0, 1,0,1,0],
+      "chh":   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0],
+      "ohh":   [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0],
+      "clap":  [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0]
+    }
+  },
+  "prompt_tags": "Uplifting Japanese Anime J-Rock, bright piano and overdriven rhythm guitar, driving 8th-note bass, energetic live drums, soaring chorus octave leap",
+  "sample_lyrics": {
+    "ja": [
+      "放課後の坂道ペダル踏み込んで",
+      "入道雲の影追い越していく",
+      "チョークの粉残る袖をまくり上げ",
+      "踏み切りが開く音合図にした",
+      "向かい風切って走る自転車で",
+      "まだ名前のない明日へ飛び込め",
+      "汗ばんだシャツが夏空に揺れて",
+      "僕らの声が今地平線越える"
+    ],
+    "zh": [
+      "放学后的斜坡用力踩下脚踏",
+      "把积雨云的影子甩在身后吧",
+      "袖口还沾着黑板擦落的粉笔灰",
+      "道口栏杆升起清脆响第一声",
+      "迎着夏天的风冲过十字街口",
+      "还没写完的草稿塞进书包里头",
+      "被汗水浸透的白衬衫鼓起风",
+      "趁夕阳落下前喊出你的名字"
+    ],
+    "en": [
+      "Pedaling hard up the after-school hill",
+      "Chasing the thunderhead shadow until",
+      "Chalk dust is clinging along my rolled sleeve",
+      "Railroad bar rises and tells us to leave",
+      "Cutting straight into the afternoon breeze",
+      "Racing past rooftops and cicada trees",
+      "Sun on the handlebars blinding and bright",
+      "Shouting our names at the edge of the light"
+    ]
+  }
+}

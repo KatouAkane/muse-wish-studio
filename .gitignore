@@ -1,0 +1,40 @@
+# Isolated virtual environments & Phase 2 downloaded weights (~19.5 GB)
+.venv/
+.venv-gpu/
+.phase2_models/
+.cache/
+desktop-tauri/target/
+desktop-tauri/gen/
+plugin/node_modules/
+plugin/dist/
+studio_core/audio/_mix_avx2_*.dll
+
+# Runtime cross-process lock, data root & local creative projects (configured externally via MUSEWISH_DATA_ROOT / MUSEWISH_PROJECTS_DIR)
+.musewish-control/
+projects/
+_handoff/
+.env
+.env.*
+!.env.example
+*.local.*
+AGENTS.local.md
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.gguf
+*.pem
+*.key
+Thumbs.db
+desktop.ini
+
+# Python bytecode & temporary staging files
+__pycache__/
+*.py[cod]
+*$py.class
+*.part
+*.tmp.*
+
+# OS metadata
+.DS_Store
+Thumbs.db

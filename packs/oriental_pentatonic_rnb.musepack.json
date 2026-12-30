@@ -1,0 +1,73 @@
+{
+  "id": "oriental_pentatonic_rnb",
+  "name": "烟雨江南 · 东方五声律动 R&B",
+  "version": "1.0.0",
+  "license": "MIT",
+  "default_bpm": 92,
+  "bpm_range": [78, 106],
+  "default_key": "C",
+  "scale_mode": "pentatonic_major",
+  "swing_ratio": 0.10,
+  "ambience_default": "night_rain",
+  "instruments": {
+    "chords": "warm_piano",
+    "bass": "smooth_sub_bass",
+    "drums": "rnb_pocket",
+    "arp": "silk_pluck",
+    "vocal": "warm_rnb"
+  },
+  "progressions": {
+    "A": ["Fmaj9", "G6", "Em7", "Am9"],
+    "B": ["Dm9", "G13", "Cmaj9", "Am7"],
+    "C": ["Fmaj7", "Em7", "Dm7", "Cmaj7"]
+  },
+  "drum_patterns": {
+    "Verse": {
+      "kick":  [1,0,0,0, 0,0,0,1, 0,0,1,0, 0,0,0,0],
+      "snare": [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+      "chh":   [1,0,1,0, 1,0,1,1, 1,0,1,0, 1,0,1,0],
+      "ohh":   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0],
+      "clap":  [0,0,0,0, 0,0,0,0, 0,0,0,0, 1,0,0,0]
+    },
+    "Chorus": {
+      "kick":  [1,0,0,1, 0,0,0,1, 1,0,1,0, 0,1,0,0],
+      "snare": [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1],
+      "chh":   [1,1,1,0, 1,1,1,1, 1,0,1,1, 1,1,0,1],
+      "ohh":   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0],
+      "clap":  [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0]
+    }
+  },
+  "prompt_tags": "Mandopop Oriental Neo-Soul R&B, pentatonic melody motif, plucked zither harmonics, warm grand piano maj9 chords, pocket hip-hop drums, gentle rain texture",
+  "sample_lyrics": {
+    "zh": [
+      "屋檐水滴进青石板旧茶碗",
+      "巷口油纸伞收起半截江南",
+      "砚台墨未干字迹微微洇开",
+      "渡口乌篷船摇晃一盏灯火",
+      "晚钟漫过白墙黛瓦的转角",
+      "竹帘外细雨把旧信笺打潮",
+      "你温一壶新茶推开木窗笑",
+      "岁月在杯底慢慢落成记号"
+    ],
+    "ja": [
+      "石畳濡らす春の通り雨",
+      "軒先の茶碗湯気がゆれている",
+      "墨の香りのこる古い手紙には",
+      "川舟の灯り静かに揺れた",
+      "遠い鐘の音白壁を越えて",
+      "竹すだれ越しに風が渡るころ",
+      "木窓を開けて君が微笑めば",
+      "季節は静かに茶葉へと溶ける"
+    ],
+    "en": [
+      "Raindrops gather on the courtyard stone",
+      "Porcelain teacup cooling on its own",
+      "Ink upon the rice paper softly spreads",
+      "Lantern on the riverboat glows in reds",
+      "Evening bell drifts across the narrow lane",
+      "Bamboo curtain sways in the silver rain",
+      "You push the wooden shutter open wide",
+      "Leaving the quiet years warm inside"
+    ]
+  }
+}

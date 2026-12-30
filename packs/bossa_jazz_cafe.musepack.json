@@ -1,0 +1,136 @@
+{
+  "id": "bossa_jazz_cafe",
+  "name": "第七桌 · Bossa Jazz Café",
+  "version": "1.0.0",
+  "license": "MIT",
+  "default_bpm": 122,
+  "bpm_range": [
+    104,
+    146
+  ],
+  "default_key": "F",
+  "scale_mode": "major",
+  "swing_ratio": 0.055,
+  "ambience_default": "vinyl_breeze",
+  "game_loop_default": false,
+  "instruments": {
+    "chords": "clean_jazz_guitar",
+    "bass": "warm_upright_bass",
+    "drums": "soft_brush_kit",
+    "arp": "sparkle_bell_arp",
+    "vocal": "airy_pop"
+  },
+  "ensemble": [
+    {
+      "name": "harmony",
+      "role": "harmony",
+      "label": "和声",
+      "instrument": "warm_rnb",
+      "gain_db": -5,
+      "pan": -0.23,
+      "reverb_send": 0.34
+    },
+    {
+      "name": "lead_solo",
+      "role": "lead_solo",
+      "label": "远处弱音小号",
+      "instrument": "muted_trumpet_lead",
+      "gain_db": -2.8,
+      "pan": 0.17,
+      "reverb_send": 0.31
+    },
+    {
+      "name": "rhythm",
+      "role": "rhythm",
+      "label": "切分电钢",
+      "instrument": "rhodes_ep",
+      "gain_db": -3.8,
+      "pan": 0.32,
+      "reverb_send": 0.2
+    },
+    {
+      "name": "strings_pad",
+      "role": "pad",
+      "label": "弦乐长音",
+      "instrument": "silk_strings",
+      "gain_db": -4.5,
+      "pan": -0.31,
+      "reverb_send": 0.38
+    }
+  ],
+  "progressions": {
+    "A": [
+      "Gm9",
+      "C13",
+      "Fmaj9",
+      "D7"
+    ],
+    "B": [
+      "Bbmaj7",
+      "Bdim7",
+      "Am7",
+      "D7"
+    ],
+    "C": [
+      "Gm9",
+      "C7alt",
+      "F6",
+      "Fmaj7"
+    ]
+  },
+  "drum_patterns": {
+    "Verse": {
+      "kick": [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0],
+      "snare": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "chh": [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0],
+      "ohh": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0],
+      "clap": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "tom": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rim": [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0],
+      "crash": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    },
+    "Chorus": {
+      "kick": [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0],
+      "snare": [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      "chh": [1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0],
+      "ohh": [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+      "clap": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "tom": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0],
+      "rim": [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0],
+      "crash": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    }
+  },
+  "prompt_tags": "Brazilian bossa nova, syncopated hollow body guitar, upright bass, rim clicks, brushed cymbals, muted trumpet answers",
+  "sample_lyrics": {
+    "zh": [
+      "窗边第七桌还空着",
+      "白糖一包压着小票",
+      "奶泡留了半圈月牙",
+      "你用指尖慢慢抹掉",
+      "杯底轻轻叩两下",
+      "你说等雨停就走",
+      "我替你续了杯茶",
+      "屋檐还在滴答响"
+    ],
+    "ja": [
+      "まどぎわのせきがあいた",
+      "さとうのふくろをふたつ",
+      "カップのふちにあわひとつ",
+      "ゆびでそっとぬぐう",
+      "スプーンがふたつなる",
+      "あめがやんだらかえる",
+      "おちゃをもういっぱい",
+      "のきしたのしずく"
+    ],
+    "en": [
+      "Table seven by the glass",
+      "Sugar on the paper slip",
+      "Half a moon of milk",
+      "Wipe it with your thumb",
+      "Tap the cup twice",
+      "Stay until the rain lets up",
+      "Pour another tea",
+      "Hear the gutter drip"
+    ]
+  }
+}

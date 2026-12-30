@@ -1,0 +1,53 @@
+name: Build Windows portable candidate (no publish)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable-windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Prepare explicit offline dependencies and trusted runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vendor = Join-Path $env:RUNNER_TEMP 'muse-vendor'
+          $runtime = Join-Path $env:RUNNER_TEMP 'muse-runtime.zip'
+          Invoke-WebRequest -Uri 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip' -OutFile $runtime
+          python -B -m pip install --only-binary=:all: --no-compile --target $vendor -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency preparation failed' }
+          New-Item -ItemType Directory -Path windows-dist | Out-Null
+          python -B scripts/build_portable_release.py --runtime-zip $runtime --vendor $vendor --output windows-dist/MuseWish-5.0.0-win-x64.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Portable build failed' }
+      - name: Smoke-test the bundled interpreter and built-in packs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $smoke = Join-Path $env:RUNNER_TEMP 'muse-smoke'
+          Expand-Archive windows-dist/MuseWish-5.0.0-win-x64.zip $smoke
+          Push-Location (Join-Path $smoke 'app')
+          try {
+            $env:MUSEWISH_DATA_ROOT = Join-Path $env:RUNNER_TEMP 'muse-smoke-data'
+            $python = Join-Path $smoke 'runtime/python.exe'
+            & $python -I -B -X utf8 -c 'import fastapi, uvicorn, scipy, numpy, soundfile, pypinyin, httpx'
+            if ($LASTEXITCODE -ne 0) { throw 'Offline imports failed' }
+            & $python -I -B -X utf8 studio_cli.py validate-pack
+            if ($LASTEXITCODE -ne 0) { throw 'Built-in pack smoke failed' }
+          } finally { Pop-Location }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: musewish-portable-windows-candidate
+          path: windows-dist/MuseWish-5.0.0-win-x64.zip
+          if-no-files-found: error
+          retention-days: 3

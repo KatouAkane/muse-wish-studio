@@ -1,0 +1,136 @@
+{
+  "id": "acoustic_fingerstyle",
+  "name": "木凳与六根弦 · Acoustic Fingerstyle",
+  "version": "1.0.0",
+  "license": "MIT",
+  "default_bpm": 94,
+  "bpm_range": [
+    76,
+    112
+  ],
+  "default_key": "G",
+  "scale_mode": "major",
+  "swing_ratio": 0.02,
+  "ambience_default": "none",
+  "game_loop_default": false,
+  "instruments": {
+    "chords": "acoustic_guitar_pad",
+    "bass": "warm_upright_bass",
+    "drums": "soft_brush_kit",
+    "arp": "fingerstyle_pluck",
+    "vocal": "intimate_folk"
+  },
+  "ensemble": [
+    {
+      "name": "harmony",
+      "role": "harmony",
+      "label": "近声叠唱",
+      "instrument": "airy_pop",
+      "gain_db": -5,
+      "pan": -0.23,
+      "reverb_send": 0.34
+    },
+    {
+      "name": "lead_solo",
+      "role": "lead_solo",
+      "label": "小提琴应答",
+      "instrument": "violin_solo",
+      "gain_db": -2.8,
+      "pan": 0.17,
+      "reverb_send": 0.31
+    },
+    {
+      "name": "rhythm",
+      "role": "rhythm",
+      "label": "钢琴分解",
+      "instrument": "warm_piano",
+      "gain_db": -3.8,
+      "pan": 0.32,
+      "reverb_send": 0.2
+    },
+    {
+      "name": "strings_pad",
+      "role": "pad",
+      "label": "手风琴",
+      "instrument": "accordion_musette",
+      "gain_db": -4.5,
+      "pan": -0.31,
+      "reverb_send": 0.38
+    }
+  ],
+  "progressions": {
+    "A": [
+      "Gadd9",
+      "D",
+      "Em7",
+      "Cmaj7"
+    ],
+    "B": [
+      "Am7",
+      "D7",
+      "G",
+      "Em7"
+    ],
+    "C": [
+      "Cmaj7",
+      "Bm7",
+      "Am7",
+      "Dsus4"
+    ]
+  },
+  "drum_patterns": {
+    "Verse": {
+      "kick": [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+      "snare": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "chh": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+      "ohh": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "clap": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "tom": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rim": [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      "crash": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    },
+    "Chorus": {
+      "kick": [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+      "snare": [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      "chh": [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0],
+      "ohh": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+      "clap": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "tom": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rim": [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+      "crash": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    }
+  },
+  "prompt_tags": "acoustic fingerstyle, alternating thumb bass, nylon-string harmonics, quiet brush kit, accordion replies",
+  "sample_lyrics": {
+    "zh": [
+      "木凳一动就吱呀响",
+      "琴包靠在白墙上",
+      "拇指磨出一小块茧",
+      "六根弦才刚刚调好",
+      "这一句再慢一点",
+      "等我换到那个和弦",
+      "你把脚尖抬起来",
+      "又轻轻落回地板"
+    ],
+    "ja": [
+      "いすがきしむたび",
+      "しろいかべのギターケース",
+      "おやゆびのかたいたこ",
+      "やっとおとがそろう",
+      "そこだけゆっくり",
+      "コードをかえるまで",
+      "つまさきをあげて",
+      "そっとゆかをたたく"
+    ],
+    "en": [
+      "Wooden stool begins to creak",
+      "Guitar case against the wall",
+      "Callus on my thumb",
+      "Six strings come in tune",
+      "Play that line a little slower",
+      "Let me find the chord",
+      "Lift your toes an inch",
+      "Tap them on the floor"
+    ]
+  }
+}

@@ -1,0 +1,136 @@
+{
+  "id": "neo_cantopop_ballad",
+  "name": "叮叮车后座 · Neo Cantopop Ballad",
+  "version": "1.0.0",
+  "license": "MIT",
+  "default_bpm": 82,
+  "bpm_range": [
+    68,
+    100
+  ],
+  "default_key": "Bb",
+  "scale_mode": "major",
+  "swing_ratio": 0.035,
+  "ambience_default": "night_rain",
+  "game_loop_default": false,
+  "instruments": {
+    "chords": "warm_piano",
+    "bass": "fretless_mwah_bass",
+    "drums": "soft_brush_kit",
+    "arp": "brass_bell_arp",
+    "vocal": "warm_rnb"
+  },
+  "ensemble": [
+    {
+      "name": "harmony",
+      "role": "harmony",
+      "label": "三度和声",
+      "instrument": "airy_pop",
+      "gain_db": -5,
+      "pan": -0.23,
+      "reverb_send": 0.34
+    },
+    {
+      "name": "lead_solo",
+      "role": "lead_solo",
+      "label": "萨克斯过门",
+      "instrument": "alto_sax_lead",
+      "gain_db": -2.8,
+      "pan": 0.17,
+      "reverb_send": 0.31
+    },
+    {
+      "name": "rhythm",
+      "role": "rhythm",
+      "label": "清音吉他",
+      "instrument": "clean_jazz_guitar",
+      "gain_db": -3.8,
+      "pan": 0.32,
+      "reverb_send": 0.2
+    },
+    {
+      "name": "strings_pad",
+      "role": "pad",
+      "label": "抒情弦乐",
+      "instrument": "silk_strings",
+      "gain_db": -4.5,
+      "pan": -0.31,
+      "reverb_send": 0.38
+    }
+  ],
+  "progressions": {
+    "A": [
+      "Bbmaj7",
+      "Dm7",
+      "Ebmaj7",
+      "F7"
+    ],
+    "B": [
+      "Gm7",
+      "Cm9",
+      "F7",
+      "Bbmaj9"
+    ],
+    "C": [
+      "Ebmaj7",
+      "D7",
+      "Gm7",
+      "Fsus4"
+    ]
+  },
+  "drum_patterns": {
+    "Verse": {
+      "kick": [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+      "snare": [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      "chh": [1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0],
+      "ohh": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "clap": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "tom": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rim": [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+      "crash": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    },
+    "Chorus": {
+      "kick": [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0],
+      "snare": [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      "chh": [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0],
+      "ohh": [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0],
+      "clap": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      "tom": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+      "rim": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "crash": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    }
+  },
+  "prompt_tags": "modern Hong Kong pop ballad, singing fretless bass, clean guitar, layered strings, alto sax break, intimate piano",
+  "sample_lyrics": {
+    "zh": [
+      "叮叮车开过旧戏院",
+      "你坐后排靠左边",
+      "玻璃窗的水珠在赛跑",
+      "我赌最小那一颗先到",
+      "再坐多一站好吗",
+      "街角面摊还没收",
+      "手里两枚硬币捂热了",
+      "也没伸手按下车铃"
+    ],
+    "ja": [
+      "でんしゃがまちをぬける",
+      "きみはうしろのせき",
+      "まどをはしるしずく",
+      "ちいさいほうにかけた",
+      "つぎまでのっていよう",
+      "やたいはまだあいてる",
+      "ぬくもったコインふたつ",
+      "ベルにはふれずに"
+    ],
+    "en": [
+      "Tram rolls past the cinema",
+      "You sit on the left",
+      "Raindrops race across the glass",
+      "I bet on the smallest one",
+      "One more stop with me",
+      "The noodle stall is open",
+      "Two coins warm in my hand",
+      "I never ring the bell"
+    ]
+  }
+}

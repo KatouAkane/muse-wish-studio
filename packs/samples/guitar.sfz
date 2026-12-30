@@ -1,0 +1,7 @@
+<region> sample=guitar/gE2.wav pitch_keycenter=40 lokey=0 hikey=42
+<region> sample=guitar/gA2.wav pitch_keycenter=45 lokey=43 hikey=46
+<region> sample=guitar/gC3.wav pitch_keycenter=48 lokey=47 hikey=51
+<region> sample=guitar/gG3.wav pitch_keycenter=55 lokey=52 hikey=57
+<region> sample=guitar/gC4.wav pitch_keycenter=60 lokey=58 hikey=63
+<region> sample=guitar/gG4.wav pitch_keycenter=67 lokey=64 hikey=69
+<region> sample=guitar/gC5.wav pitch_keycenter=72 lokey=70 hikey=127

@@ -1,0 +1,136 @@
+{
+  "id": "lofi_tape_study",
+  "name": "铅笔屑 · Lo-fi Tape Study",
+  "version": "1.0.0",
+  "license": "MIT",
+  "default_bpm": 76,
+  "bpm_range": [
+    62,
+    90
+  ],
+  "default_key": "Eb",
+  "scale_mode": "major",
+  "swing_ratio": 0.16,
+  "ambience_default": "night_rain",
+  "game_loop_default": false,
+  "instruments": {
+    "chords": "rhodes_ep",
+    "bass": "smooth_sub_bass",
+    "drums": "rnb_pocket",
+    "arp": "kalimba_thumb_arp",
+    "vocal": "warm_rnb"
+  },
+  "ensemble": [
+    {
+      "name": "harmony",
+      "role": "harmony",
+      "label": "轻声和唱",
+      "instrument": "airy_pop",
+      "gain_db": -5,
+      "pan": -0.23,
+      "reverb_send": 0.34
+    },
+    {
+      "name": "lead_solo",
+      "role": "lead_solo",
+      "label": "竹笛短句",
+      "instrument": "dizi_bamboo_flute",
+      "gain_db": -2.8,
+      "pan": 0.17,
+      "reverb_send": 0.31
+    },
+    {
+      "name": "rhythm",
+      "role": "rhythm",
+      "label": "松拍吉他",
+      "instrument": "clean_jazz_guitar",
+      "gain_db": -3.8,
+      "pan": 0.32,
+      "reverb_send": 0.2
+    },
+    {
+      "name": "strings_pad",
+      "role": "pad",
+      "label": "模拟铺底",
+      "instrument": "analog_saw_pad",
+      "gain_db": -4.5,
+      "pan": -0.31,
+      "reverb_send": 0.38
+    }
+  ],
+  "progressions": {
+    "A": [
+      "Abmaj7",
+      "Gm7",
+      "Fm9",
+      "Bb9"
+    ],
+    "B": [
+      "Cm9",
+      "Gm7",
+      "Abmaj7",
+      "Bb13"
+    ],
+    "C": [
+      "Fm7",
+      "Bb7",
+      "Ebmaj9",
+      "G7"
+    ]
+  },
+  "drum_patterns": {
+    "Verse": {
+      "kick": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0],
+      "snare": [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      "chh": [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0],
+      "ohh": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "clap": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "tom": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rim": [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+      "crash": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    },
+    "Chorus": {
+      "kick": [1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0],
+      "snare": [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1],
+      "chh": [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0],
+      "ohh": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+      "clap": [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      "tom": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rim": [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0],
+      "crash": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    }
+  },
+  "prompt_tags": "dusty lo-fi hip hop, Rhodes with tape flutter, behind-the-beat snare, soft sub bass, kalimba accents",
+  "sample_lyrics": {
+    "zh": [
+      "铅笔屑落在格线中间",
+      "台灯下还有一页没翻",
+      "磁带在第四面打了结",
+      "我把笔尖插进圆孔转",
+      "把这一小段倒回来",
+      "窗外还有自行车经过",
+      "听你在录音那头笑",
+      "橡皮擦掉写错的题号"
+    ],
+    "ja": [
+      "えんぴつをけずるおと",
+      "ノートのはしのらくがき",
+      "テープがまたからまった",
+      "ペンでゆっくりまわす",
+      "すこしだけもどして",
+      "そとをじてんしゃがとおる",
+      "テープのなかできみがわらう",
+      "けしゴムのかすをはらう"
+    ],
+    "en": [
+      "Pencil dust between the lines",
+      "One page left beneath the lamp",
+      "Tape caught in the deck again",
+      "Wind it with a pen",
+      "Play that part once more",
+      "Bike wheels on the street",
+      "Your laugh between the songs",
+      "Rub the number out"
+    ]
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "id": "cyber_synthwave_drive",
+  "name": "午夜高架桥 · 复古合成波 Synthwave",
+  "version": "1.0.0",
+  "license": "MIT",
+  "default_bpm": 118,
+  "bpm_range": [104, 134],
+  "default_key": "A",
+  "scale_mode": "minor",
+  "swing_ratio": 0.02,
+  "ambience_default": "none",
+  "instruments": {
+    "chords": "analog_saw_pad",
+    "bass": "rolling_synth_bass",
+    "drums": "gated_80s_drums",
+    "arp": "cyber_pulse_arp",
+    "vocal": "dreamy_synthpop"
+  },
+  "progressions": {
+    "A": ["Am7", "Fmaj7", "C", "G"],
+    "B": ["Dm7", "Am7", "Fmaj7", "E7"],
+    "C": ["Fmaj7", "G", "Em7", "Am9"]
+  },
+  "drum_patterns": {
+    "Verse": {
+      "kick":  [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0],
+      "snare": [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+      "chh":   [1,1,1,1, 1,1,1,1, 1,1,1,1, 1,1,1,1],
+      "ohh":   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0],
+      "clap":  [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0]
+    },
+    "Chorus": {
+      "kick":  [1,0,0,1, 1,0,0,0, 1,0,0,1, 1,0,1,0],
+      "snare": [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1],
+      "chh":   [1,1,1,1, 1,1,1,1, 1,1,1,1, 1,1,0,0],
+      "ohh":   [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0],
+      "clap":  [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0]
+    }
+  },
+  "prompt_tags": "1980s Outrun Synthwave, rolling 16th-note analog bassline, lush chorus saw pad, gated reverb snare, arpeggiated synth lead, midnight highway drive",
+  "sample_lyrics": {
+    "en": [
+      "Dashboard clock flips past two twenty-nine",
+      "Empty overpass curves down the coastal line",
+      "Cassette reel clicks to the opposite side",
+      "Rearview mirror holds the receding tide",
+      "Wipers sweep mist from the windshield glass",
+      "Milepost markers flicker as we pass",
+      "Hold the steering wheel steady through the bend",
+      "Riding the static till the highway end"
+    ],
+    "zh": [
+      "仪表盘数字跳到两点廿九",
+      "空旷高架桥向海湾尽头弯走",
+      "磁带咔哒一声翻到反面开头",
+      "后视镜里潮水退向旧码头",
+      "雨刮器扫开挡风玻璃薄雾",
+      "路牌反光一帧一帧往后退步",
+      "握稳方向盘转过最后一个弯",
+      "顺着收音机电流滑进黎明蓝"
+    ],
+    "ja": [
+      "ダッシュボード時計二時を過ぎて",
+      "誰もいない高架海へと曲がる",
+      "カセットが鳴りB面へ切り替わる",
+      "バックミラーには遠ざかる波音",
+      "ワイパーが払うフロントガラスの霧",
+      "標識の光後ろへ流れてく",
+      "最後のカーブを静かに曲がりきり",
+      "ラジオのノイズと夜明けへ滑り込む"
+    ]
+  }
+}

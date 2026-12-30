@@ -1,0 +1,5 @@
+<region> sample=erhu_bowed/erhu_bowed5.wav pitch_keycenter=57 lokey=0 hikey=58 loop_mode=loop_continuous loop_start=58800 loop_end=171989
+<region> sample=erhu_bowed/erhu_bowed6.wav pitch_keycenter=60 lokey=59 hikey=63 loop_mode=loop_continuous loop_start=58665 loop_end=171586
+<region> sample=erhu_bowed/erhu_bowed7.wav pitch_keycenter=67 lokey=64 hikey=69 loop_mode=loop_continuous loop_start=58450 loop_end=170940
+<region> sample=erhu_bowed/erhu_bowed8.wav pitch_keycenter=72 lokey=70 hikey=75 loop_mode=loop_continuous loop_start=58800 loop_end=171989
+<region> sample=erhu_bowed/erhu_bowed9.wav pitch_keycenter=79 lokey=76 hikey=127 loop_mode=loop_continuous loop_start=58796 loop_end=171977
